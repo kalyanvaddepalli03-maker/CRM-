@@ -1,0 +1,276 @@
+import React, { useState } from 'react';
+import { Header } from './components/layout/Header';
+import { Sidebar } from './components/layout/Sidebar';
+import { ExecutiveDashboard } from './components/dashboard/ExecutiveDashboard';
+import { PropertyInventory } from './components/properties/PropertyInventory';
+import { PropertyDetailModal } from './components/properties/PropertyDetailModal';
+import { PropertyWizardModal } from './components/properties/PropertyWizardModal';
+import { ClientsList } from './components/clients/ClientsList';
+import { LeadsPipeline } from './components/leads/LeadsPipeline';
+import { SiteVisitsManager } from './components/site-visits/SiteVisitsManager';
+import { DealsKanban } from './components/deals/DealsKanban';
+import { ProposalGenerator } from './components/proposals/ProposalGenerator';
+import { DocumentVault } from './components/documents/DocumentVault';
+import { ReportsAnalytics } from './components/reports/ReportsAnalytics';
+import { TasksManager } from './components/tasks/TasksManager';
+import { ERPCalendar } from './components/calendar/ERPCalendar';
+import { ERPSettings } from './components/settings/ERPSettings';
+
+import { 
+  INITIAL_PROPERTIES, 
+  INITIAL_CLIENTS, 
+  INITIAL_LEADS, 
+  INITIAL_SITE_VISITS, 
+  INITIAL_DEALS, 
+  INITIAL_PROPOSALS, 
+  INITIAL_DOCUMENTS,
+  INITIAL_ACTIVITIES,
+  INITIAL_NOTIFICATIONS
+} from './data/mockData';
+import { BaseProperty, PropertyType, Client, Lead, SiteVisit, Deal, Proposal, DocumentItem, ActivityItem, NotificationItem } from './types';
+
+export function App() {
+  const [currentView, setCurrentView] = useState<string>('dashboard');
+  const [selectedTypeFilter, setSelectedTypeFilter] = useState<PropertyType | 'All'>('All');
+  const [userRole, setUserRole] = useState<string>('Super Admin');
+  const [currency, setCurrency] = useState<string>('USD');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  // Data Stores
+  const [properties, setProperties] = useState<BaseProperty[]>(INITIAL_PROPERTIES);
+  const [clients, setClients] = useState<Client[]>(INITIAL_CLIENTS);
+  const [leads, setLeads] = useState<Lead[]>(INITIAL_LEADS);
+  const [siteVisits, setSiteVisits] = useState<SiteVisit[]>(INITIAL_SITE_VISITS);
+  const [deals, setDeals] = useState<Deal[]>(INITIAL_DEALS);
+  const [proposals, setProposals] = useState<Proposal[]>(INITIAL_PROPOSALS);
+  const [documents, setDocuments] = useState<DocumentItem[]>(INITIAL_DOCUMENTS);
+  const [activities, setActivities] = useState<ActivityItem[]>(INITIAL_ACTIVITIES);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+
+  // Modals
+  const [selectedPropertyForDetail, setSelectedPropertyForDetail] = useState<BaseProperty | null>(null);
+  const [preselectedPropertyForProposal, setPreselectedPropertyForProposal] = useState<BaseProperty | null>(null);
+  const [isWizardOpen, setIsWizardOpen] = useState(false);
+
+  // Handlers
+  const handleSelectProperty = (property: BaseProperty) => {
+    setSelectedPropertyForDetail(property);
+  };
+
+  const handleScheduleVisit = (property: BaseProperty) => {
+    setSelectedPropertyForDetail(null);
+    setCurrentView('site-visits');
+  };
+
+  const handleGenerateProposal = (property: BaseProperty) => {
+    setSelectedPropertyForDetail(null);
+    setPreselectedPropertyForProposal(property);
+    setCurrentView('proposals');
+  };
+
+  const handleSaveProperty = (newProp: BaseProperty) => {
+    setProperties([newProp, ...properties]);
+  };
+
+  const handleAddClient = (newClient: Client) => {
+    setClients([newClient, ...clients]);
+  };
+
+  const handleAddLead = (newLead: Lead) => {
+    setLeads([newLead, ...leads]);
+  };
+
+  const handleAddSiteVisit = (visit: SiteVisit) => {
+    setSiteVisits([visit, ...siteVisits]);
+  };
+
+  const handleAddProposal = (prop: Proposal) => {
+    setProposals([prop, ...proposals]);
+  };
+
+  const handleUploadDoc = (doc: DocumentItem) => {
+    setDocuments([doc, ...documents]);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 font-sans antialiased flex flex-col selection:bg-blue-600 selection:text-white">
+      
+      {/* Header Bar */}
+      <Header 
+        userRole={userRole}
+        setUserRole={setUserRole}
+        currency={currency}
+        setCurrency={setCurrency}
+        notifications={notifications}
+        onOpenAddProperty={() => setIsWizardOpen(true)}
+        onOpenQuickAction={(action) => {
+          if (action === 'add-property') setIsWizardOpen(true);
+          else if (action === 'add-client') setCurrentView('clients');
+          else if (action === 'add-proposal') setCurrentView('proposals');
+          else if (action === 'schedule-visit') setCurrentView('site-visits');
+        }}
+        onToggleMobileSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
+      />
+
+      <div className="flex-1 flex overflow-hidden">
+        
+        {/* Sidebar Navigation */}
+        <Sidebar 
+          currentView={currentView}
+          setCurrentView={setCurrentView}
+          selectedTypeFilter={selectedTypeFilter}
+          setSelectedTypeFilter={setSelectedTypeFilter}
+          isSidebarOpen={isSidebarOpen}
+          setIsSidebarOpen={setIsSidebarOpen}
+          counts={{
+            properties: properties.length,
+            leads: leads.length,
+            visits: siteVisits.length,
+            deals: deals.length,
+            tasks: 3
+          }}
+        />
+
+        {/* Main Workspace Area */}
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 custom-scrollbar">
+          
+          {/* Executive Dashboard View */}
+          {currentView === 'dashboard' && (
+            <ExecutiveDashboard 
+              properties={properties}
+              leads={leads}
+              clients={clients}
+              deals={deals}
+              siteVisits={siteVisits}
+              activities={activities}
+              notifications={notifications}
+              currency={currency}
+              onOpenQuickAction={(action) => {
+                if (action === 'add-property') setIsWizardOpen(true);
+                else if (action === 'add-client') setCurrentView('clients');
+                else if (action === 'add-proposal') setCurrentView('proposals');
+                else if (action === 'schedule-visit') setCurrentView('site-visits');
+              }}
+              onNavigateTab={(view) => setCurrentView(view)}
+              onSelectProperty={handleSelectProperty}
+            />
+          )}
+
+          {/* Properties Inventory View */}
+          {currentView === 'properties' && (
+            <PropertyInventory 
+              properties={properties}
+              selectedTypeFilter={selectedTypeFilter}
+              setSelectedTypeFilter={setSelectedTypeFilter}
+              onSelectProperty={handleSelectProperty}
+              onOpenAddModal={() => setIsWizardOpen(true)}
+              currency={currency}
+            />
+          )}
+
+          {/* Stakeholders & Clients Directory */}
+          {currentView === 'clients' && (
+            <ClientsList 
+              clients={clients}
+              onAddClient={handleAddClient}
+              currency={currency}
+            />
+          )}
+
+          {/* CRM Leads & AI Buyer Matchmaker */}
+          {currentView === 'leads' && (
+            <LeadsPipeline 
+              leads={leads}
+              properties={properties}
+              onAddLead={handleAddLead}
+              currency={currency}
+            />
+          )}
+
+          {/* Site Visits Calendar & Tours */}
+          {currentView === 'site-visits' && (
+            <SiteVisitsManager 
+              siteVisits={siteVisits}
+              properties={properties}
+              onAddVisit={handleAddSiteVisit}
+            />
+          )}
+
+          {/* Deals Kanban & Valuation */}
+          {currentView === 'deals' && (
+            <DealsKanban 
+              deals={deals}
+              onAddDeal={(deal) => setDeals([deal, ...deals])}
+              currency={currency}
+            />
+          )}
+
+          {/* Commercial Lease Proposal Generator */}
+          {currentView === 'proposals' && (
+            <ProposalGenerator 
+              proposals={proposals}
+              properties={properties}
+              clients={clients}
+              onAddProposal={handleAddProposal}
+              preselectedProperty={preselectedPropertyForProposal}
+            />
+          )}
+
+          {/* Document Vault */}
+          {currentView === 'documents' && (
+            <DocumentVault 
+              documents={documents}
+              onUploadDoc={handleUploadDoc}
+            />
+          )}
+
+          {/* Analytics & Reports */}
+          {currentView === 'reports' && (
+            <ReportsAnalytics currency={currency} />
+          )}
+
+          {/* Tasks Manager */}
+          {currentView === 'tasks' && (
+            <TasksManager />
+          )}
+
+          {/* Calendar */}
+          {currentView === 'calendar' && (
+            <ERPCalendar />
+          )}
+
+          {/* System Settings */}
+          {currentView === 'settings' && (
+            <ERPSettings 
+              currency={currency}
+              setCurrency={setCurrency}
+              userRole={userRole}
+            />
+          )}
+
+        </main>
+
+      </div>
+
+      {/* Property Detail Drawer / Spec Sheet Modal */}
+      <PropertyDetailModal 
+        property={selectedPropertyForDetail}
+        onClose={() => setSelectedPropertyForDetail(null)}
+        onScheduleVisit={handleScheduleVisit}
+        onGenerateProposal={handleGenerateProposal}
+        currency={currency}
+      />
+
+      {/* 9-Step Property Form Wizard Modal */}
+      <PropertyWizardModal 
+        isOpen={isWizardOpen}
+        onClose={() => setIsWizardOpen(false)}
+        onSaveProperty={handleSaveProperty}
+        currency={currency}
+      />
+
+    </div>
+  );
+}
+
+export default App;

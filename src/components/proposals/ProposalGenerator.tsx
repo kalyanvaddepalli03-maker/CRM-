@@ -1,0 +1,394 @@
+import React, { useState } from 'react';
+import { 
+  FileText, 
+  Sparkles, 
+  Plus, 
+  Send, 
+  Printer, 
+  CheckCircle2, 
+  Download, 
+  Share2, 
+  Building2, 
+  QrCode, 
+  ShieldCheck, 
+  MapPin, 
+  Check, 
+  X,
+  MessageCircle
+} from 'lucide-react';
+import { Proposal, BaseProperty, Client } from '../../types';
+import { generateAIProposal } from '../../services/aiService';
+
+interface ProposalProps {
+  proposals: Proposal[];
+  properties: BaseProperty[];
+  clients: Client[];
+  onAddProposal: (proposal: Proposal) => void;
+  preselectedProperty?: BaseProperty | null;
+}
+
+export const ProposalGenerator: React.FC<ProposalProps> = ({
+  proposals,
+  properties,
+  clients,
+  onAddProposal,
+  preselectedProperty
+}) => {
+  const [selectedPropertyIds, setSelectedPropertyIds] = useState<string[]>(
+    preselectedProperty ? [preselectedProperty.id] : [properties[0]?.id].filter(Boolean)
+  );
+  const [clientName, setClientName] = useState('Goldman Sachs Tech Division');
+  const [companyLogo, setCompanyLogo] = useState('https://images.unsplash.com/photo-1560179707-f14e90ef3623?auto=format&fit=crop&w=200&q=80');
+  const [companyName, setCompanyName] = useState('APEX REALTY ADVISORS GROUP');
+  const [gstPanNumber, setGstPanNumber] = useState('GSTIN: 06AAACA1234A1Z5 | PAN: AAACA1234A');
+  
+  const [proposedPrice, setProposedPrice] = useState(140);
+  const [securityDepositMonths, setSecurityDepositMonths] = useState(6);
+  const [lockInPeriodMonths, setLockInPeriodMonths] = useState(36);
+  const [fitoutRentFreeDays, setFitoutRentFreeDays] = useState(90);
+  const [escalationPercent, setEscalationPercent] = useState(5);
+  const [specialTerms, setSpecialTerms] = useState('Includes 3 months fit-out rent free period and reserved basement parking bay.');
+  
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [generatedDraft, setGeneratedDraft] = useState<any>(null);
+
+  const togglePropertySelection = (propId: string) => {
+    if (selectedPropertyIds.includes(propId)) {
+      if (selectedPropertyIds.length === 1) return; // Keep at least one
+      setSelectedPropertyIds(selectedPropertyIds.filter(id => id !== propId));
+    } else {
+      if (selectedPropertyIds.length >= 3) {
+        alert('You can select up to 3 properties for a bundled proposal.');
+        return;
+      }
+      setSelectedPropertyIds([...selectedPropertyIds, propId]);
+    }
+  };
+
+  const selectedPropsList = properties.filter(p => selectedPropertyIds.includes(p.id));
+
+  const handleGenerateAIDraft = async () => {
+    setIsGenerating(true);
+    const primaryProp = selectedPropsList[0] || properties[0];
+    const res = await generateAIProposal({
+      clientName,
+      propertyTitle: primaryProp ? primaryProp.title : 'Selected Property',
+      propertyType: primaryProp ? primaryProp.type : 'Commercial',
+      proposedPrice,
+      specialTerms
+    });
+    setGeneratedDraft(res);
+    setIsGenerating(false);
+  };
+
+  const handleSaveProposal = () => {
+    const primaryProp = selectedPropsList[0] || properties[0];
+    const newPropDoc: Proposal = {
+      id: `prop-doc-${Date.now()}`,
+      proposalNumber: `PROP-2026-${Math.floor(100 + Math.random() * 900)}`,
+      title: `Lease Proposal - ${primaryProp?.title || 'Commercial Space'}`,
+      clientName,
+      propertyTitle: primaryProp?.title || 'Commercial Property',
+      propertyType: primaryProp?.type || 'Commercial',
+      askingPrice: primaryProp?.price || 150,
+      proposedPrice,
+      leaseTermMonths: 60,
+      escalationPercent,
+      specialTerms,
+      validUntil: '2026-08-30',
+      status: 'Sent',
+      createdAt: new Date().toISOString().split('T')[0]
+    };
+
+    onAddProposal(newPropDoc);
+    alert('Branded proposal saved & ready for client delivery!');
+  };
+
+  const handlePrintPDF = () => {
+    window.print();
+  };
+
+  const handleSendWhatsApp = () => {
+    const text = encodeURIComponent(`Hello ${clientName}, here is your branded commercial lease proposal from ${companyName}. Review the term sheet and let us know if you have any questions.`);
+    window.open(`https://wa.me/?text=${text}`, '_blank');
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300">
+      
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-xs font-bold border border-blue-200">
+              Enterprise Document Engine
+            </span>
+            <span className="text-xs text-slate-500 font-medium">Generate Branded Multi-Property Proposals</span>
+          </div>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Executive Proposal & Term Sheet Generator</h1>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handlePrintPDF}
+            className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 transition"
+            id="print-proposal-btn"
+          >
+            <Printer className="w-4 h-4 text-slate-600" />
+            Print / Save PDF
+          </button>
+          <button
+            onClick={handleSendWhatsApp}
+            className="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-md transition"
+            id="whatsapp-proposal-btn"
+          >
+            <MessageCircle className="w-4 h-4" />
+            Send WhatsApp
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        {/* Left Inputs Config (5 Cols) */}
+        <div className="lg:col-span-5 p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm space-y-4 text-xs">
+          <h2 className="font-bold text-sm text-slate-900 border-b pb-2 flex items-center gap-2">
+            <FileText className="w-4 h-4 text-blue-600" />
+            Proposal Configuration & Multi-Select
+          </h2>
+
+          {/* Multi Property Selector */}
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Select Properties to Include (Max 3)</label>
+            <div className="space-y-1.5 max-h-40 overflow-y-auto border border-slate-200 rounded-xl p-2 bg-slate-50/50">
+              {properties.map(p => {
+                const isChecked = selectedPropertyIds.includes(p.id);
+                return (
+                  <div
+                    key={p.id}
+                    onClick={() => togglePropertySelection(p.id)}
+                    className={`p-2 rounded-lg border text-xs cursor-pointer flex items-center justify-between transition ${
+                      isChecked ? 'bg-blue-50 border-blue-300 text-blue-900 font-bold' : 'bg-white border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    <div>
+                      <span className="font-mono text-[10px] text-slate-400 block">{p.code}</span>
+                      {p.title}
+                    </div>
+                    <span className="text-[11px] font-extrabold text-blue-700">${p.price}/sqft</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Client / Executive Entity</label>
+            <input 
+              type="text" 
+              value={clientName} 
+              onChange={e => setClientName(e.target.value)}
+              className="w-full p-2.5 border border-slate-200 rounded-xl font-medium"
+            />
+          </div>
+
+          {/* Commercial Terms Grid */}
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+            <h3 className="font-bold text-slate-800 text-xs">Commercial Terms & Escalation</h3>
+            
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="font-bold text-slate-600 block mb-0.5">Proposed Rate ($/sqft)</label>
+                <input 
+                  type="number" 
+                  value={proposedPrice} 
+                  onChange={e => setProposedPrice(Number(e.target.value))}
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600 block mb-0.5">Escalation % Yearly</label>
+                <input 
+                  type="number" 
+                  value={escalationPercent} 
+                  onChange={e => setEscalationPercent(Number(e.target.value))}
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="font-bold text-slate-600 block mb-0.5">Deposit (Months)</label>
+                <input 
+                  type="number" 
+                  value={securityDepositMonths} 
+                  onChange={e => setSecurityDepositMonths(Number(e.target.value))}
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600 block mb-0.5">Fit-out Free (Days)</label>
+                <input 
+                  type="number" 
+                  value={fitoutRentFreeDays} 
+                  onChange={e => setFitoutRentFreeDays(Number(e.target.value))}
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Special Covenants / Terms</label>
+            <textarea 
+              rows={3} 
+              value={specialTerms} 
+              onChange={e => setSpecialTerms(e.target.value)}
+              className="w-full p-2.5 border border-slate-200 rounded-xl"
+            />
+          </div>
+
+          <div className="flex gap-2 pt-2">
+            <button
+              onClick={handleGenerateAIDraft}
+              disabled={isGenerating}
+              className="flex-1 py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-xl shadow-md flex items-center justify-center gap-1.5 transition"
+            >
+              <Sparkles className="w-4 h-4" />
+              {isGenerating ? 'AI Drafting...' : 'AI Enhance Terms'}
+            </button>
+
+            <button
+              onClick={handleSaveProposal}
+              className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl shadow-md flex items-center justify-center gap-1.5 transition"
+            >
+              <Send className="w-4 h-4" />
+              Save Proposal
+            </button>
+          </div>
+
+        </div>
+
+        {/* Right Live Branded Proposal Document Preview (7 Cols) */}
+        <div className="lg:col-span-7 bg-white p-6 sm:p-8 rounded-3xl border border-slate-300 shadow-xl space-y-6 print:shadow-none print:border-none print:p-0">
+          
+          {/* Header Branding */}
+          <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-xl bg-slate-900 text-white flex items-center justify-center font-black text-xl tracking-tighter">
+                APEX
+              </div>
+              <div>
+                <h2 className="font-extrabold text-sm text-slate-900 tracking-tight">{companyName}</h2>
+                <p className="text-[10px] text-slate-500 font-medium">{gstPanNumber}</p>
+              </div>
+            </div>
+
+            <div className="text-right">
+              <span className="px-2.5 py-1 rounded bg-slate-100 text-slate-900 font-mono font-extrabold text-[10px]">
+                PROP-2026-8819
+              </span>
+              <p className="text-[10px] text-slate-400 mt-1">Date: {new Date().toLocaleDateString()}</p>
+            </div>
+          </div>
+
+          {/* Recipient */}
+          <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 text-xs space-y-1">
+            <span className="text-[10px] uppercase font-bold text-blue-700 tracking-wider">Formal Proposal Presented To</span>
+            <h3 className="font-extrabold text-slate-900 text-sm">{clientName}</h3>
+            <p className="text-slate-600">Attn: Real Estate Advisory Board & Procurement Team</p>
+          </div>
+
+          {/* AI Executive Summary if available */}
+          {generatedDraft && (
+            <div className="p-4 bg-purple-50/70 border border-purple-200 rounded-2xl text-xs space-y-2">
+              <div className="flex items-center gap-1.5 text-purple-900 font-bold">
+                <Sparkles className="w-4 h-4 text-purple-600" /> Executive Cover Brief
+              </div>
+              <p className="text-purple-950 font-medium leading-relaxed">{generatedDraft.executiveSummary}</p>
+            </div>
+          )}
+
+          {/* Proposed Property Assets Table */}
+          <div className="space-y-3">
+            <h4 className="font-bold text-xs text-slate-900 uppercase tracking-wider">Proposed Property Options</h4>
+            
+            <div className="border border-slate-200 rounded-2xl overflow-hidden text-xs">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 border-b border-slate-200 font-bold text-slate-700">
+                    <th className="p-3">Asset & Location</th>
+                    <th className="p-3">Carpet Area</th>
+                    <th className="p-3">Asking Price</th>
+                    <th className="p-3 text-right">Offered Rate</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {selectedPropsList.map(prop => (
+                    <tr key={prop.id}>
+                      <td className="p-3 font-medium text-slate-900">
+                        <div className="font-bold">{prop.title}</div>
+                        <div className="text-[10px] text-slate-500">{prop.city}, {prop.state}</div>
+                      </td>
+                      <td className="p-3 text-slate-700 font-semibold">{prop.carpetAreaSqFt.toLocaleString()} sqft</td>
+                      <td className="p-3 text-slate-500">${prop.price}/sqft</td>
+                      <td className="p-3 text-right font-bold text-blue-700">${proposedPrice}/sqft</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Commercial Term Matrix */}
+          <div className="space-y-3">
+            <h4 className="font-bold text-xs text-slate-900 uppercase tracking-wider">Commercial Term Sheet Summary</h4>
+            
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <span className="text-slate-400 text-[10px] font-bold block">Annual Escalation</span>
+                <span className="font-extrabold text-slate-900 text-sm">{escalationPercent}% Per Annum</span>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <span className="text-slate-400 text-[10px] font-bold block">Security Deposit</span>
+                <span className="font-extrabold text-slate-900 text-sm">{securityDepositMonths} Months Rent</span>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <span className="text-slate-400 text-[10px] font-bold block">Lock-in Period</span>
+                <span className="font-extrabold text-slate-900 text-sm">{lockInPeriodMonths} Months</span>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <span className="text-slate-400 text-[10px] font-bold block">Fit-Out Period</span>
+                <span className="font-extrabold text-slate-900 text-sm">{fitoutRentFreeDays} Days Free</span>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 col-span-2">
+                <span className="text-slate-400 text-[10px] font-bold block">Special Covenants</span>
+                <span className="font-medium text-slate-800 text-xs">{specialTerms}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Footer QR Verification & Signoff */}
+          <div className="pt-6 border-t-2 border-slate-200 flex items-center justify-between text-xs text-slate-500">
+            <div className="flex items-center gap-3">
+              <QrCode className="w-10 h-10 text-slate-800 shrink-0" />
+              <div>
+                <span className="font-bold text-slate-800 block text-[11px]">Official Digital Verification</span>
+                <span className="text-[10px] text-slate-400">Scan to verify authentic lease proposal credentials</span>
+              </div>
+            </div>
+
+            <div className="text-right">
+              <span className="font-bold text-slate-900 block">Apex Realty Advisory Group</span>
+              <span className="text-[10px] text-slate-400">Authorized Signatory</span>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+  );
+};

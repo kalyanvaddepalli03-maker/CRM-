@@ -1,0 +1,576 @@
+import React from 'react';
+import { 
+  Building2, 
+  Warehouse, 
+  Store, 
+  Home, 
+  LandPlot, 
+  Users, 
+  Target, 
+  Kanban, 
+  DollarSign, 
+  TrendingUp, 
+  CalendarCheck, 
+  Plus, 
+  FileText, 
+  UserPlus, 
+  Clock, 
+  Sparkles, 
+  ArrowUpRight, 
+  Activity, 
+  ChevronRight,
+  ShieldCheck,
+  CheckCircle2,
+  MapPin
+} from 'lucide-react';
+import { 
+  ResponsiveContainer, 
+  AreaChart, 
+  Area, 
+  BarChart, 
+  Bar, 
+  PieChart, 
+  Pie, 
+  Cell, 
+  XAxis, 
+  YAxis, 
+  Tooltip, 
+  CartesianGrid, 
+  Legend 
+} from 'recharts';
+import { 
+  BaseProperty, 
+  Lead, 
+  Client, 
+  Deal, 
+  SiteVisit, 
+  ActivityItem, 
+  NotificationItem 
+} from '../../types';
+import { 
+  MONTHLY_REVENUE_DATA, 
+  LEAD_FUNNEL_DATA, 
+  PROPERTY_DISTRIBUTION_DATA 
+} from '../../data/mockData';
+
+interface ExecutiveDashboardProps {
+  properties?: BaseProperty[];
+  leads?: Lead[];
+  clients?: Client[];
+  deals?: Deal[];
+  siteVisits?: SiteVisit[];
+  activities?: ActivityItem[];
+  notifications?: NotificationItem[];
+  currency?: string;
+  onOpenQuickAction?: (action: 'add-property' | 'add-client' | 'add-proposal' | 'schedule-visit') => void;
+  onSelectProperty?: (property: BaseProperty) => void;
+  onNavigateTab?: (tab: any) => void;
+  onNavigate?: (tab: any) => void;
+}
+
+export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => {
+  const properties = props.properties || [];
+  const leads = props.leads || [];
+  const clients = props.clients || [];
+  const deals = props.deals || [];
+  const siteVisits = props.siteVisits || [];
+  const activities = props.activities || [];
+  const notifications = props.notifications || [];
+  const currency = props.currency || 'USD';
+  const onOpenQuickAction = props.onOpenQuickAction || (() => {});
+  const onSelectProperty = props.onSelectProperty || (() => {});
+  const onNavigateTab = props.onNavigateTab || props.onNavigate || (() => {});
+
+  const totalProps = properties.length;
+  const commercialCount = properties.filter(p => p.type === 'Commercial').length;
+  const warehouseCount = properties.filter(p => p.type === 'Warehouse').length;
+  const retailCount = properties.filter(p => p.type === 'Retail').length;
+  const residentialCount = properties.filter(p => p.type === 'Residential').length;
+  const landCount = properties.filter(p => p.type === 'Land').length;
+
+  const totalRevenueNumber = deals.reduce((sum, d) => sum + d.value, 0);
+
+  const formatCurrency = (val: number) => {
+    const symbol = currency === 'INR' ? '₹' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : currency === 'AED' ? 'AED ' : '$';
+    if (val >= 1000000) {
+      return `${symbol}${(val / 1000000).toFixed(2)}M`;
+    }
+    if (val >= 1000) {
+      return `${symbol}${(val / 1000).toFixed(0)}K`;
+    }
+    return `${symbol}${val.toLocaleString()}`;
+  };
+
+  const upcomingVisits = siteVisits.filter(v => v.status === 'Scheduled').slice(0, 4);
+  const latestPropertiesList = properties.slice(-4).reverse();
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300">
+      
+      {/* Top Banner & Quick Actions Bar */}
+      <div className="p-6 rounded-3xl bg-gradient-to-r from-[#0F172A] via-slate-900 to-blue-950 border border-slate-800 text-white shadow-xl relative overflow-hidden">
+        <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-blue-500/10 blur-3xl rounded-full pointer-events-none" />
+        
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="px-2.5 py-0.5 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-400 font-bold text-[10px] tracking-wide uppercase flex items-center gap-1">
+                <Sparkles className="w-3 h-3 text-amber-400" />
+                Executive Portfolio Overview
+              </span>
+              <span className="text-slate-400 text-xs font-medium">Updated Real-Time</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              Real Estate Enterprise Control Tower
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl leading-relaxed">
+              Managing commercial floor plates, logistics parks, retail anchors, and land developments with live deal flow and AI lead matchmaking.
+            </p>
+          </div>
+
+          {/* Quick Action Buttons */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={() => onOpenQuickAction('add-property')}
+              className="px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center gap-2 shadow-lg shadow-blue-600/30 transition active:scale-95"
+              id="dash-quick-add-property"
+            >
+              <Plus className="w-4 h-4" />
+              Add Property
+            </button>
+            <button
+              onClick={() => onOpenQuickAction('add-client')}
+              className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold text-xs flex items-center gap-2 transition active:scale-95"
+              id="dash-quick-add-client"
+            >
+              <UserPlus className="w-4 h-4 text-emerald-400" />
+              Add Client
+            </button>
+            <button
+              onClick={() => onOpenQuickAction('add-proposal')}
+              className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold text-xs flex items-center gap-2 transition active:scale-95"
+              id="dash-quick-generate-proposal"
+            >
+              <FileText className="w-4 h-4 text-amber-400" />
+              Generate Proposal
+            </button>
+            <button
+              onClick={() => onOpenQuickAction('schedule-visit')}
+              className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold text-xs flex items-center gap-2 transition active:scale-95"
+              id="dash-quick-schedule-visit"
+            >
+              <CalendarCheck className="w-4 h-4 text-indigo-400" />
+              Schedule Visit
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* KPI Cards Grid (10 Requested Metrics) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+        
+        {/* Total Properties */}
+        <div 
+          onClick={() => onNavigateTab('properties')}
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Properties</span>
+            <div className="p-2 rounded-xl bg-slate-100 text-slate-800 group-hover:bg-blue-50 group-hover:text-blue-600 transition">
+              <Building2 className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-black text-slate-900">{totalProps}</div>
+          <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1 mt-1">
+            <TrendingUp className="w-3 h-3" /> +12% this month
+          </span>
+        </div>
+
+        {/* Commercial */}
+        <div 
+          onClick={() => onNavigateTab('properties')}
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Commercial</span>
+            <div className="p-2 rounded-xl bg-sky-50 text-sky-600 group-hover:bg-sky-100 transition">
+              <Building2 className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-black text-slate-900">{commercialCount}</div>
+          <span className="text-[10px] text-slate-500 font-medium mt-1 inline-block">Grade A IT Parks & Towers</span>
+        </div>
+
+        {/* Warehouse */}
+        <div 
+          onClick={() => onNavigateTab('properties')}
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Warehouse</span>
+            <div className="p-2 rounded-xl bg-amber-50 text-amber-600 group-hover:bg-amber-100 transition">
+              <Warehouse className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-black text-slate-900">{warehouseCount}</div>
+          <span className="text-[10px] text-slate-500 font-medium mt-1 inline-block">FM2 High-Bay Parks</span>
+        </div>
+
+        {/* Retail */}
+        <div 
+          onClick={() => onNavigateTab('properties')}
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Retail</span>
+            <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100 transition">
+              <Store className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-black text-slate-900">{retailCount}</div>
+          <span className="text-[10px] text-slate-500 font-medium mt-1 inline-block">Mall Anchors & Highstreet</span>
+        </div>
+
+        {/* Residential */}
+        <div 
+          onClick={() => onNavigateTab('properties')}
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Residential</span>
+            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100 transition">
+              <Home className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-black text-slate-900">{residentialCount}</div>
+          <span className="text-[10px] text-slate-500 font-medium mt-1 inline-block">Luxury Towers & Penthouses</span>
+        </div>
+
+        {/* Land */}
+        <div 
+          onClick={() => onNavigateTab('properties')}
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Land</span>
+            <div className="p-2 rounded-xl bg-green-50 text-green-600 group-hover:bg-green-100 transition">
+              <LandPlot className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-black text-slate-900">{landCount}</div>
+          <span className="text-[10px] text-slate-500 font-medium mt-1 inline-block">High FSI Parcels</span>
+        </div>
+
+        {/* Leads */}
+        <div 
+          onClick={() => onNavigateTab('leads')}
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Leads Pipeline</span>
+            <div className="p-2 rounded-xl bg-blue-50 text-blue-600 group-hover:bg-blue-100 transition">
+              <Target className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-black text-slate-900">{leads.length}</div>
+          <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1 mt-1">
+            <TrendingUp className="w-3 h-3" /> 88 Avg Score
+          </span>
+        </div>
+
+        {/* Clients */}
+        <div 
+          onClick={() => onNavigateTab('clients')}
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Clients & REITs</span>
+            <div className="p-2 rounded-xl bg-purple-50 text-purple-600 group-hover:bg-purple-100 transition">
+              <Users className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-black text-slate-900">{clients.length}</div>
+          <span className="text-[10px] text-slate-500 font-medium mt-1 inline-block">4 Corporate Tenants</span>
+        </div>
+
+        {/* Deals */}
+        <div 
+          onClick={() => onNavigateTab('deals')}
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Active Deals</span>
+            <div className="p-2 rounded-xl bg-amber-50 text-amber-600 group-hover:bg-amber-100 transition">
+              <Kanban className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-black text-slate-900">{deals.length}</div>
+          <span className="text-[10px] text-amber-600 font-semibold mt-1 inline-block">Term Sheets Active</span>
+        </div>
+
+        {/* Revenue */}
+        <div 
+          onClick={() => onNavigateTab('deals')}
+          className="p-4 rounded-2xl bg-gradient-to-br from-blue-900 to-slate-900 border border-blue-800 text-white shadow-md hover:shadow-lg transition cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold text-blue-200 uppercase tracking-wider">Pipeline Value</span>
+            <div className="p-2 rounded-xl bg-blue-600/40 text-blue-300">
+              <DollarSign className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-black text-white">{formatCurrency(totalRevenueNumber)}</div>
+          <span className="text-[10px] text-emerald-400 font-medium flex items-center gap-1 mt-1">
+            <ArrowUpRight className="w-3 h-3" /> +24.8% YoY
+          </span>
+        </div>
+
+      </div>
+
+      {/* Analytics Charts Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        {/* Monthly Revenue & Lease Volume Chart */}
+        <div className="lg:col-span-2 p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Activity className="w-4 h-4 text-blue-600" />
+                Monthly Revenue & Transaction Velocity
+              </h2>
+              <p className="text-xs text-slate-500">Commercial lease deal flow ($M) and total lease signoffs</p>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-semibold text-xs">2026 YTD</span>
+          </div>
+
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={MONTHLY_REVENUE_DATA} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.4}/>
+                    <stop offset="95%" stopColor="#2563EB" stopOpacity={0}/>
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                <XAxis dataKey="month" stroke="#94A3B8" fontSize={11} tickLine={false} />
+                <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#0F172A', borderRadius: '12px', borderColor: '#334155', color: '#fff', fontSize: '12px' }}
+                />
+                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Area type="monotone" dataKey="revenue" name="Revenue ($M)" stroke="#2563EB" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
+                <Area type="monotone" dataKey="leases" name="Lease Contracts" stroke="#16A34A" strokeWidth={2} fillOpacity={0.1} fill="#16A34A" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Property Type Distribution Pie Chart */}
+        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 mb-1">Property Mix Allocation</h2>
+            <p className="text-xs text-slate-500 mb-4">Inventory weightage across key verticals</p>
+            
+            <div className="h-48 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={PROPERTY_DISTRIBUTION_DATA}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={50}
+                    outerRadius={75}
+                    paddingAngle={5}
+                    dataKey="value"
+                  >
+                    {PROPERTY_DISTRIBUTION_DATA.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip contentStyle={{ backgroundColor: '#0F172A', borderRadius: '8px', color: '#fff', fontSize: '11px' }} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-100">
+            {PROPERTY_DISTRIBUTION_DATA.map((item) => (
+              <div key={item.name} className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                <span className="text-slate-600 font-medium text-[11px]">{item.name} ({item.value}%)</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+      </div>
+
+      {/* Middle Row: Lead Funnel & Upcoming Site Visits */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        {/* Lead Funnel Bar Chart */}
+        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">CRM Lead Conversion Funnel</h2>
+              <p className="text-xs text-slate-500">Inbound to Closed Deals pipeline stage drop-off</p>
+            </div>
+            <button 
+              onClick={() => onNavigateTab('leads')}
+              className="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-1"
+            >
+              Pipeline Board <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="h-56 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={LEAD_FUNNEL_DATA} layout="vertical" margin={{ top: 5, right: 30, left: 40, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" horizontal={false} />
+                <XAxis type="number" stroke="#94A3B8" fontSize={11} />
+                <YAxis dataKey="stage" type="category" stroke="#475569" fontSize={11} width={100} />
+                <Tooltip contentStyle={{ backgroundColor: '#0F172A', borderRadius: '8px', color: '#fff', fontSize: '12px' }} />
+                <Bar dataKey="count" radius={[0, 8, 8, 0]}>
+                  {LEAD_FUNNEL_DATA.map((entry, index) => (
+                    <Cell key={`funnel-${index}`} fill={entry.fill} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Upcoming Site Visits Widget */}
+        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <CalendarCheck className="w-4 h-4 text-indigo-600" />
+                  Upcoming Site Visits
+                </h2>
+                <p className="text-xs text-slate-500">Scheduled property walkthroughs & client tours</p>
+              </div>
+              <button 
+                onClick={() => onNavigateTab('site-visits')}
+                className="text-xs font-semibold text-indigo-600 hover:underline flex items-center gap-1"
+              >
+                View Calendar <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {upcomingVisits.map((visit) => (
+                <div key={visit.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 hover:border-indigo-300 transition flex items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2.5 rounded-xl bg-indigo-100 text-indigo-700 font-bold text-xs flex flex-col items-center min-w-[50px]">
+                      <span className="text-[10px] uppercase font-bold tracking-wider">{visit.date.split('-')[1]}</span>
+                      <span className="text-base leading-none">{visit.date.split('-')[2]}</span>
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-bold text-slate-900 line-clamp-1">{visit.propertyTitle}</h3>
+                      <p className="text-[11px] text-slate-600 font-medium">{visit.clientName} ({visit.time})</p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">Assigned Agent: {visit.agentName}</p>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold whitespace-nowrap">
+                    {visit.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      {/* Bottom Feeds: Latest Properties & Recent ERP Activities */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        {/* Latest Properties Grid */}
+        <div className="lg:col-span-2 p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Latest Property Inventory Added</h2>
+              <p className="text-xs text-slate-500">Recently published Grade A floors, warehouses, and land</p>
+            </div>
+            <button 
+              onClick={() => onNavigateTab('properties')}
+              className="text-xs font-semibold text-blue-600 hover:underline"
+            >
+              Full Inventory ({properties.length}) →
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {latestPropertiesList.map((prop) => (
+              <div 
+                key={prop.id}
+                onClick={() => onSelectProperty(prop)}
+                className="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/50 hover:bg-white hover:border-blue-300 hover:shadow-md transition cursor-pointer group"
+              >
+                <div className="relative h-32 rounded-xl overflow-hidden mb-3">
+                  <img 
+                    src={prop.images[0]} 
+                    alt={prop.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                  />
+                  <div className="absolute top-2 left-2 flex gap-1.5">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-900/80 backdrop-blur-md text-white text-[10px] font-bold">
+                      {prop.type}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold">
+                      {prop.purpose}
+                    </span>
+                  </div>
+                  <div className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-slate-900/90 text-amber-400 font-extrabold text-xs">
+                    {prop.priceUnit === 'sqft' ? `$${prop.price}/sqft` : `$${(prop.price / 1000000).toFixed(1)}M`}
+                  </div>
+                </div>
+
+                <h3 className="font-bold text-xs text-slate-900 line-clamp-1 group-hover:text-blue-600 transition">
+                  {prop.title}
+                </h3>
+                <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-1 line-clamp-1">
+                  <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                  {prop.city}, {prop.state}
+                </p>
+
+                <div className="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[10px] text-slate-500 font-medium">
+                  <span>Area: {prop.carpetAreaSqFt.toLocaleString()} sqft</span>
+                  <span className="text-emerald-600 font-bold">{prop.status}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Live Activity Stream */}
+        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-blue-600" />
+              Recent Audit Log
+            </h2>
+            <span className="text-[10px] text-slate-400 font-semibold uppercase">System Live</span>
+          </div>
+
+          <div className="space-y-3.5 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+            {activities.map((act) => (
+              <div key={act.id} className="relative pl-7 text-xs">
+                <div className="absolute left-1.5 top-1 w-3 h-3 rounded-full bg-blue-600 ring-4 ring-white" />
+                <p className="text-slate-800 font-medium">
+                  <span className="font-bold text-slate-900">{act.user}</span> {act.action} <span className="font-semibold text-blue-600">{act.target}</span>
+                </p>
+                <span className="text-[10px] text-slate-400 font-normal mt-0.5 block">{act.time}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  );
+};
