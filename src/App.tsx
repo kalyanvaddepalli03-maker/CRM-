@@ -27,13 +27,14 @@ import {
   INITIAL_ACTIVITIES,
   INITIAL_NOTIFICATIONS
 } from './data/mockData';
-import { BaseProperty, PropertyType, Client, Lead, SiteVisit, Deal, Proposal, DocumentItem, ActivityItem, NotificationItem } from './types';
+import { BaseProperty, PropertyType, PropertyStatus, Client, Lead, SiteVisit, Deal, Proposal, DocumentItem, ActivityItem, NotificationItem } from './types';
 
 export function App() {
   const [currentView, setCurrentView] = useState<string>('dashboard');
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<PropertyType | 'All'>('All');
   const [userRole, setUserRole] = useState<string>('Super Admin');
-  const [currency, setCurrency] = useState<string>('USD');
+  const [userName, setUserName] = useState<string>('Kalyan');
+  const [currency, setCurrency] = useState<string>('INR');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Data Stores
@@ -51,10 +52,21 @@ export function App() {
   const [selectedPropertyForDetail, setSelectedPropertyForDetail] = useState<BaseProperty | null>(null);
   const [preselectedPropertyForProposal, setPreselectedPropertyForProposal] = useState<BaseProperty | null>(null);
   const [isWizardOpen, setIsWizardOpen] = useState(false);
+  const [editingProperty, setEditingProperty] = useState<BaseProperty | null>(null);
 
   // Handlers
   const handleSelectProperty = (property: BaseProperty) => {
     setSelectedPropertyForDetail(property);
+  };
+
+  const handleOpenAddModal = () => {
+    setEditingProperty(null);
+    setIsWizardOpen(true);
+  };
+
+  const handleEditProperty = (property: BaseProperty) => {
+    setEditingProperty(property);
+    setIsWizardOpen(true);
   };
 
   const handleScheduleVisit = (property: BaseProperty) => {
@@ -68,8 +80,32 @@ export function App() {
     setCurrentView('proposals');
   };
 
-  const handleSaveProperty = (newProp: BaseProperty) => {
-    setProperties([newProp, ...properties]);
+  const handleSaveProperty = (savedProp: BaseProperty) => {
+    setProperties(prev => {
+      const exists = prev.some(p => p.id === savedProp.id);
+      if (exists) {
+        return prev.map(p => p.id === savedProp.id ? savedProp : p);
+      }
+      return [savedProp, ...prev];
+    });
+    if (selectedPropertyForDetail && selectedPropertyForDetail.id === savedProp.id) {
+      setSelectedPropertyForDetail(savedProp);
+    }
+    setEditingProperty(null);
+  };
+
+  const handleUpdatePropertyStatus = (propertyId: string, status: PropertyStatus) => {
+    setProperties(prev => prev.map(p => p.id === propertyId ? { ...p, status } : p));
+    if (selectedPropertyForDetail && selectedPropertyForDetail.id === propertyId) {
+      setSelectedPropertyForDetail(prev => prev ? { ...prev, status } : null);
+    }
+  };
+
+  const handleDeleteProperty = (propertyId: string) => {
+    setProperties(prev => prev.filter(p => p.id !== propertyId));
+    if (selectedPropertyForDetail && selectedPropertyForDetail.id === propertyId) {
+      setSelectedPropertyForDetail(null);
+    }
   };
 
   const handleAddClient = (newClient: Client) => {
@@ -97,14 +133,15 @@ export function App() {
       
       {/* Header Bar */}
       <Header 
+        userName={userName}
         userRole={userRole}
         setUserRole={setUserRole}
         currency={currency}
         setCurrency={setCurrency}
         notifications={notifications}
-        onOpenAddProperty={() => setIsWizardOpen(true)}
+        onOpenAddProperty={handleOpenAddModal}
         onOpenQuickAction={(action) => {
-          if (action === 'add-property') setIsWizardOpen(true);
+          if (action === 'add-property') handleOpenAddModal();
           else if (action === 'add-client') setCurrentView('clients');
           else if (action === 'add-proposal') setCurrentView('proposals');
           else if (action === 'schedule-visit') setCurrentView('site-visits');
@@ -146,7 +183,7 @@ export function App() {
               notifications={notifications}
               currency={currency}
               onOpenQuickAction={(action) => {
-                if (action === 'add-property') setIsWizardOpen(true);
+                if (action === 'add-property') handleOpenAddModal();
                 else if (action === 'add-client') setCurrentView('clients');
                 else if (action === 'add-proposal') setCurrentView('proposals');
                 else if (action === 'schedule-visit') setCurrentView('site-visits');
@@ -163,7 +200,9 @@ export function App() {
               selectedTypeFilter={selectedTypeFilter}
               setSelectedTypeFilter={setSelectedTypeFilter}
               onSelectProperty={handleSelectProperty}
-              onOpenAddModal={() => setIsWizardOpen(true)}
+              onOpenAddModal={handleOpenAddModal}
+              onEditProperty={handleEditProperty}
+              onDeleteProperty={handleDeleteProperty}
               currency={currency}
             />
           )}
@@ -259,14 +298,21 @@ export function App() {
         onScheduleVisit={handleScheduleVisit}
         onGenerateProposal={handleGenerateProposal}
         currency={currency}
+        onUpdateStatus={handleUpdatePropertyStatus}
+        onEditProperty={handleEditProperty}
+        onDeleteProperty={handleDeleteProperty}
       />
 
       {/* 9-Step Property Form Wizard Modal */}
       <PropertyWizardModal 
         isOpen={isWizardOpen}
-        onClose={() => setIsWizardOpen(false)}
+        onClose={() => {
+          setIsWizardOpen(false);
+          setEditingProperty(null);
+        }}
         onSaveProperty={handleSaveProperty}
         currency={currency}
+        propertyToEdit={editingProperty}
       />
 
     </div>

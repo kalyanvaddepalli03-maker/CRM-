@@ -12,6 +12,7 @@ import {
   Warehouse, 
   Store, 
   LandPlot, 
+  Home,
   Zap, 
   ShieldCheck, 
   Flame, 
@@ -21,9 +22,12 @@ import {
   Sparkles, 
   ExternalLink,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Pencil,
+  Trash2,
+  AlertTriangle
 } from 'lucide-react';
-import { BaseProperty } from '../../types';
+import { BaseProperty, PropertyStatus } from '../../types';
 
 interface PropertyDetailModalProps {
   property: BaseProperty | null;
@@ -31,6 +35,9 @@ interface PropertyDetailModalProps {
   onScheduleVisit: (property: BaseProperty) => void;
   onGenerateProposal: (property: BaseProperty) => void;
   currency: string;
+  onUpdateStatus?: (propertyId: string, status: PropertyStatus) => void;
+  onEditProperty?: (property: BaseProperty) => void;
+  onDeleteProperty?: (propertyId: string) => void;
 }
 
 export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
@@ -38,11 +45,15 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   onClose,
   onScheduleVisit,
   onGenerateProposal,
-  currency
+  currency,
+  onUpdateStatus,
+  onEditProperty,
+  onDeleteProperty
 }) => {
   if (!property) return null;
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const formatPrice = (val: number, unit: string) => {
     const symbol = currency === 'INR' ? '₹' : currency === 'EUR' ? '€' : '$';
@@ -70,12 +81,35 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
             </div>
           </div>
 
-          <button 
-            onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {onEditProperty && (
+              <button 
+                onClick={() => {
+                  onClose();
+                  onEditProperty(property);
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-md transition active:scale-95"
+              >
+                <Pencil className="w-3.5 h-3.5" /> Edit Property
+              </button>
+            )}
+
+            {onDeleteProperty && (
+              <button 
+                onClick={() => setShowDeleteConfirm(true)}
+                className="px-3.5 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-md transition active:scale-95"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Delete
+              </button>
+            )}
+
+            <button 
+              onClick={onClose}
+              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Modal Scrollable Content */}
@@ -146,11 +180,34 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                       <span className="font-mono font-semibold text-blue-600">{property.ownerContact}</span>
                     </div>
                   )}
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Status:</span>
-                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-                      {property.status}
-                    </span>
+                  <div className="flex justify-between items-center pt-1 border-t border-slate-100">
+                    <span className="text-slate-500 font-semibold">Listing Status:</span>
+                    {onUpdateStatus ? (
+                      <select
+                        value={property.status}
+                        onChange={(e) => onUpdateStatus(property.id, e.target.value as PropertyStatus)}
+                        className="px-2.5 py-1 rounded-lg text-xs font-bold border border-slate-300 bg-white shadow-sm focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
+                        id="property-modal-status-select"
+                      >
+                        <option value="Available">Available</option>
+                        <option value="Reserved">Reserved</option>
+                        <option value="Negotiation">Negotiation</option>
+                        <option value="Sold">Sold</option>
+                        <option value="Leased">Leased</option>
+                        <option value="Sold Out">Sold Out</option>
+                        <option value="Leased Out">Leased Out</option>
+                      </select>
+                    ) : (
+                      <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                        property.status === 'Available' ? 'bg-emerald-100 text-emerald-800' :
+                        property.status === 'Sold' || property.status === 'Sold Out' ? 'bg-rose-100 text-rose-800' :
+                        property.status === 'Leased' || property.status === 'Leased Out' ? 'bg-blue-100 text-blue-800' :
+                        property.status === 'Negotiation' ? 'bg-amber-100 text-amber-800' :
+                        'bg-purple-100 text-purple-800'
+                      }`}>
+                        {property.status}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -204,6 +261,12 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
                 <div>
+                  <span className="text-slate-500 block text-[11px]">Premises Type</span>
+                  <span className="font-extrabold text-blue-700 bg-blue-100/80 px-2 py-0.5 rounded border border-blue-200 inline-block mt-0.5">
+                    {property.commercialDetails.premisesType || 'Fully Furnished / Plug and Play'}
+                  </span>
+                </div>
+                <div>
                   <span className="text-slate-500 block text-[11px]">Office Grade</span>
                   <span className="font-extrabold text-sky-900">{property.commercialDetails.officeGrade}</span>
                 </div>
@@ -228,12 +291,38 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                   <span className="font-bold text-slate-900">{property.commercialDetails.parkingSpots} Bay Slots</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-[11px]">Maintenance Rate</span>
-                  <span className="font-bold text-slate-900">${property.commercialDetails.maintenancePerSqFt}/sqft/mo</span>
+                  <span className="text-slate-500 block text-[11px]">Maintenance Charges</span>
+                  <span className="font-bold text-slate-900">INR {property.maintenancePerSqFt || property.commercialDetails.maintenancePerSqFt || 15} / Sq. ft. / Month</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-[11px]">Lock-in / Lease Period</span>
-                  <span className="font-bold text-slate-900">{property.commercialDetails.lockInMonths} Mo Lock-in / {property.commercialDetails.leasePeriodMonths} Mo Lease</span>
+                  <span className="text-slate-500 block text-[11px]">Car Parking Charges</span>
+                  <span className="font-bold text-slate-900">
+                    INR {(property.carParkingCharges || property.commercialDetails.carParkingCharges || 3500).toLocaleString()}{property.purpose === 'Sale' ? '' : ' / Slot / Month'}
+                  </span>
+                </div>
+                {property.purpose !== 'Sale' && (
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Rent Escalation</span>
+                    <span className="font-bold text-slate-900">{property.rentEscalation || property.commercialDetails.rentEscalation || '15% Every 3 Years'}</span>
+                  </div>
+                )}
+                {property.purpose !== 'Sale' && (
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Security Deposit</span>
+                    <span className="font-bold text-slate-900">{property.interestFreeSecurityDepositMonths || property.commercialDetails.interestFreeSecurityDepositMonths || 6} Months Rent</span>
+                  </div>
+                )}
+                {property.purpose !== 'Sale' && (
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Lease Term & Lock-in</span>
+                    <span className="font-bold text-slate-900">
+                      {property.leaseTermYears || Math.round(property.commercialDetails.leasePeriodMonths / 12) || 5} Yrs Lease / {property.lockInYears || Math.round(property.commercialDetails.lockInMonths / 12) || 3} Yrs Lock-in
+                    </span>
+                  </div>
+                )}
+                <div>
+                  <span className="text-slate-500 block text-[11px]">Availability Status</span>
+                  <span className="font-bold text-emerald-700">{property.availability || property.commercialDetails.availability || 'Immediate Possession'}</span>
                 </div>
               </div>
             </div>
@@ -242,43 +331,62 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
           {/* WAREHOUSE SPEC SHEET */}
           {property.type === 'Warehouse' && property.warehouseDetails && (
             <div className="p-5 rounded-2xl bg-amber-50/60 border border-amber-200 space-y-4">
-              <div className="flex items-center gap-2 border-b border-amber-200/80 pb-2">
-                <Warehouse className="w-5 h-5 text-amber-600" />
-                <h3 className="text-sm font-bold text-slate-900">Warehouse & Logistics Technical Specifications</h3>
+              <div className="flex items-center justify-between border-b border-amber-200/80 pb-2">
+                <div className="flex items-center gap-2">
+                  <Warehouse className="w-5 h-5 text-amber-600" />
+                  <h3 className="text-sm font-bold text-slate-900">Warehouse Technical & Property Specifications</h3>
+                </div>
+                <span className="text-[10px] font-bold bg-amber-200 text-amber-900 px-2 py-0.5 rounded">12 Core Parameters</span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                <div>
-                  <span className="text-slate-500 block text-[11px]">Clear Height</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                <div className="bg-white p-2.5 rounded-xl border border-amber-100">
+                  <span className="text-slate-500 block text-[11px] font-bold">1. Warehouse Dimensions</span>
+                  <span className="font-extrabold text-slate-900">{property.warehouseDetails.dimensionsFt || '250 x 300 Ft'}</span>
+                </div>
+                <div className="bg-white p-2.5 rounded-xl border border-amber-100">
+                  <span className="text-slate-500 block text-[11px] font-bold">2. Floor to Ceiling Height</span>
                   <span className="font-extrabold text-amber-900">{property.warehouseDetails.clearHeightFt} Feet</span>
                 </div>
-                <div>
-                  <span className="text-slate-500 block text-[11px]">Floor Capacity</span>
-                  <span className="font-bold text-slate-900">{property.warehouseDetails.floorCapacityTonsPerSqM} Tons / SqM</span>
+                <div className="bg-white p-2.5 rounded-xl border border-amber-100">
+                  <span className="text-slate-500 block text-[11px] font-bold">3. Floor Type & Load Capacity</span>
+                  <span className="font-extrabold text-slate-900">{property.warehouseDetails.floorTypeAndLoad || `FM2 Laser Screed (${property.warehouseDetails.floorCapacityTonsPerSqM || 8} Tons / SqM)`}</span>
                 </div>
-                <div>
-                  <span className="text-slate-500 block text-[11px]">FM2 Laser Flooring</span>
-                  <span className="font-bold text-slate-900">{property.warehouseDetails.fm2Flooring ? 'Certified FM2 Compliant' : 'Standard'}</span>
+                <div className="bg-white p-2.5 rounded-xl border border-amber-100">
+                  <span className="text-slate-500 block text-[11px] font-bold">4. Dock Openings & Dock Height</span>
+                  <span className="font-extrabold text-slate-900">{property.warehouseDetails.dockOpeningsAndHeight || `${property.warehouseDetails.dockDoors || 10} Docks (Height: ${property.warehouseDetails.dockHeightFt || 4} Ft)`}</span>
                 </div>
-                <div>
-                  <span className="text-slate-500 block text-[11px]">Dock Doors & Levelers</span>
-                  <span className="font-bold text-slate-900">{property.warehouseDetails.dockDoors} Doors ({property.warehouseDetails.dockLevelers} Levelers)</span>
+                <div className="bg-white p-2.5 rounded-xl border border-amber-100">
+                  <span className="text-slate-500 block text-[11px] font-bold">5. Air Circulation & Ventilation</span>
+                  <span className="font-extrabold text-slate-900">{property.warehouseDetails.airCirculation || 'Ridge Ventilators & Louvre Vents (6 Air Changes/hr)'}</span>
                 </div>
-                <div>
-                  <span className="text-slate-500 block text-[11px]">Turning Radius / Apron Road</span>
-                  <span className="font-bold text-slate-900">{property.warehouseDetails.turningRadiusFt} ft / {property.warehouseDetails.apronRoadWidthFt} ft Wide</span>
+                <div className="bg-white p-2.5 rounded-xl border border-amber-100">
+                  <span className="text-slate-500 block text-[11px] font-bold">6. Setbacks</span>
+                  <span className="font-extrabold text-slate-900">{property.warehouseDetails.setbacksFt || 'Front: 50 Ft, Side: 30 Ft, Rear: 30 Ft'}</span>
                 </div>
-                <div>
-                  <span className="text-slate-500 block text-[11px]">Power Supply & Transformer</span>
-                  <span className="font-bold text-slate-900">{property.warehouseDetails.powerCapacityKVA} KVA Onsite</span>
+                <div className="bg-white p-2.5 rounded-xl border border-amber-100">
+                  <span className="text-slate-500 block text-[11px] font-bold">7. Apron Road</span>
+                  <span className="font-extrabold text-slate-900">{property.warehouseDetails.apronRoad || '60 Ft Heavy-Duty Concrete Apron Road'}</span>
                 </div>
-                <div>
-                  <span className="text-slate-500 block text-[11px]">Fire NOC & Sprinklers</span>
-                  <span className="font-bold text-emerald-700">{property.warehouseDetails.fireNocApproved ? 'Approved ESFR Installed' : 'Pending'}</span>
+                <div className="bg-white p-2.5 rounded-xl border border-amber-100">
+                  <span className="text-slate-500 block text-[11px] font-bold">8. Power Availability & Backup</span>
+                  <span className="font-extrabold text-slate-900">{property.warehouseDetails.powerAndBackup || `${property.warehouseDetails.powerCapacityKVA || 1000} KVA Transformer with 100% DG Backup`}</span>
                 </div>
-                <div>
-                  <span className="text-slate-500 block text-[11px]">Mezzanine & Office Area</span>
-                  <span className="font-bold text-slate-900">{property.warehouseDetails.mezzanineAreaSqFt} sqft / {property.warehouseDetails.officeAreaSqFt} sqft</span>
+                <div className="bg-white p-2.5 rounded-xl border border-amber-100">
+                  <span className="text-slate-500 block text-[11px] font-bold">9. Land Area & Parking</span>
+                  <span className="font-extrabold text-slate-900">{property.warehouseDetails.landAreaAndParking || `${property.warehouseDetails.landAreaAcres || 5} Acres | ${property.warehouseDetails.truckParkingSlots || 20} Truck Bays`}</span>
+                </div>
+                <div className="bg-white p-2.5 rounded-xl border border-amber-100">
+                  <span className="text-slate-500 block text-[11px] font-bold">10. Land Conversion & Approvals</span>
+                  <span className="font-extrabold text-slate-900">{property.warehouseDetails.landConversionAndApprovals || 'Industrial CLU Converted, Zoning NOC & PCB Approved'}</span>
+                </div>
+                <div className="bg-white p-2.5 rounded-xl border border-amber-100">
+                  <span className="text-slate-500 block text-[11px] font-bold">11. Labor Quarters & Washrooms</span>
+                  <span className="font-extrabold text-slate-900">{property.warehouseDetails.laborQuartersAndWashrooms || 'Onsite Labor Quarters & 6 Washroom Blocks'}</span>
+                </div>
+                <div className="bg-white p-2.5 rounded-xl border border-amber-100">
+                  <span className="text-slate-500 block text-[11px] font-bold">12. Fire Infrastructure & NOC</span>
+                  <span className="font-extrabold text-emerald-700">{property.warehouseDetails.fireInfraAndNOC || 'ESFR Sprinklers, Hydrants, State Fire NOC Approved'}</span>
                 </div>
               </div>
             </div>
@@ -342,6 +450,97 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
             </div>
           )}
 
+          {/* RESIDENTIAL SPEC SHEET */}
+          {property.type === 'Residential' && (
+            <div className="p-5 rounded-2xl bg-purple-50/60 border border-purple-200 space-y-4">
+              <div className="flex items-center justify-between border-b border-purple-200/80 pb-2">
+                <div className="flex items-center gap-2">
+                  <Home className="w-5 h-5 text-purple-600" />
+                  <h3 className="text-sm font-bold text-slate-900">Residential Property Technical Specifications</h3>
+                </div>
+                <span className="text-[10px] font-bold bg-purple-200 text-purple-900 px-2.5 py-0.5 rounded">
+                  {property.residentialDetails?.subType || property.residentialDetails?.propertyTypeOption || 'Residential Property'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+                <div>
+                  <span className="text-slate-500 block text-[11px]">Villa / Indp House / Category</span>
+                  <span className="font-extrabold text-purple-900 bg-purple-100/90 px-2 py-0.5 rounded border border-purple-200 inline-block mt-0.5">
+                    {property.residentialDetails?.subType || property.residentialDetails?.propertyTypeOption || 'Villa / Independent House'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[11px]">Bedrooms</span>
+                  <span className="font-extrabold text-slate-900">{property.residentialDetails?.bedrooms || '3 BHK'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[11px]">Floors</span>
+                  <span className="font-bold text-slate-900">{property.residentialDetails?.floors || 'G+1 Floors'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[11px]">Facing</span>
+                  <span className="font-bold text-slate-900">{property.residentialDetails?.facing || 'East Facing'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[11px]">Age of Construction</span>
+                  <span className="font-bold text-slate-900">{property.residentialDetails?.ageOfConstruction || '0-1 Years (Brand New)'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[11px]">Approved By</span>
+                  <span className="font-bold text-slate-900">{property.residentialDetails?.approvedBy || 'GHMC / Municipal Corporation'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[11px]">Layout Approved By</span>
+                  <span className="font-bold text-slate-900">{property.residentialDetails?.layoutApprovedBy || 'HMDA Approved Layout'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[11px]">Possession</span>
+                  <span className="font-bold text-emerald-700">{property.residentialDetails?.possession || property.availability || 'Not Specified'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[11px]">Water Supply</span>
+                  <span className="font-bold text-slate-900">{property.residentialDetails?.water || '24/7 Borewell & Municipal Water'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[11px]">Gated / Non Gated</span>
+                  <span className="font-bold text-indigo-900 bg-indigo-100/90 px-2 py-0.5 rounded border border-indigo-200 inline-block mt-0.5">
+                    {property.residentialDetails?.gatedCommunity || 'Gated Community'}
+                  </span>
+                </div>
+                {property.residentialDetails?.furnishing && (
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Furnishing</span>
+                    <span className="font-bold text-slate-900">{property.residentialDetails.furnishing}</span>
+                  </div>
+                )}
+                {property.residentialDetails?.builderName && (
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Builder / Developer</span>
+                    <span className="font-bold text-slate-900">{property.residentialDetails.builderName}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TYPE DETAILS - OTHER DETAILS SECTION */}
+          {(property.otherDetails || property.commercialDetails?.otherDetails || property.warehouseDetails?.otherDetails || property.retailDetails?.otherDetails || property.landDetails?.otherDetails) && (
+            <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200/80 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-indigo-900 uppercase tracking-wide flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-indigo-600" /> Type Details — Other Details
+                </span>
+                <span className="text-[10px] font-bold text-indigo-700 bg-indigo-100/80 px-2.5 py-0.5 rounded border border-indigo-200">
+                  Custom Property Type Specs
+                </span>
+              </div>
+              <p className="text-xs text-slate-700 leading-relaxed font-sans font-medium pt-1">
+                {property.otherDetails || property.commercialDetails?.otherDetails || property.warehouseDetails?.otherDetails || property.retailDetails?.otherDetails || property.landDetails?.otherDetails}
+              </p>
+            </div>
+          )}
+
           {/* Location & Map Preview */}
           <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm space-y-3">
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -368,7 +567,15 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                   {property.landmark || 'Prime Business District Corridor'}
                 </div>
                 <a 
-                  href={`https://www.google.com/maps/search/?api=1&query=${property.latitude},${property.longitude}`}
+                  href={
+                    property.googleMapLocation?.startsWith('http') 
+                      ? property.googleMapLocation 
+                      : property.googleMapsUrl?.startsWith('http')
+                      ? property.googleMapsUrl
+                      : property.googleMapLocation
+                      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(property.googleMapLocation)}`
+                      : `https://www.google.com/maps/search/?api=1&query=${property.latitude},${property.longitude}`
+                  }
                   target="_blank"
                   rel="noreferrer"
                   className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md"
@@ -417,6 +624,49 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
         </div>
 
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white max-w-md w-full rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4">
+            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            
+            <div className="text-center space-y-2">
+              <h3 className="text-lg font-bold text-slate-900">Delete Property Listing?</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Are you sure you want to permanently delete property listing <strong className="text-slate-900">{property.code}</strong> — <span className="font-semibold text-slate-800">{property.title}</span>?
+              </p>
+              <div className="p-3 bg-amber-50 rounded-xl text-amber-800 text-[11px] text-left border border-amber-200/80">
+                ⚠️ This will remove the listing from active ERP inventory, matching client proposals, and deal pipelines.
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                onClick={() => setShowDeleteConfirm(false)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 transition"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  if (onDeleteProperty) {
+                    onDeleteProperty(property.id);
+                  }
+                  setShowDeleteConfirm(false);
+                  onClose();
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/30 transition"
+              >
+                <Trash2 className="w-4 h-4" /> Delete Property
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };

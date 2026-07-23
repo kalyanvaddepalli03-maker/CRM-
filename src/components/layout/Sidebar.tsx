@@ -153,11 +153,11 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
         <div className="h-16 px-6 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 bg-[#2563EB] rounded-lg flex items-center justify-center font-bold text-white shadow-md shadow-blue-500/20">
-              P
+              V
             </div>
             <div>
-              <h1 className="font-bold text-base text-white tracking-tight uppercase">PROPERP</h1>
-              <span className="text-[10px] text-slate-400 font-medium">Enterprise Real Estate ERP</span>
+              <h1 className="font-bold text-base text-white tracking-tight uppercase">V ASSETRA</h1>
+              <span className="text-[10px] text-amber-400 font-semibold tracking-tight block">Property. Intelligence. Growth.</span>
             </div>
           </div>
           <button 

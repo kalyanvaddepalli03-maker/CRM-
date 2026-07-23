@@ -39,14 +39,19 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
   );
   const [clientName, setClientName] = useState('Goldman Sachs Tech Division');
   const [companyLogo, setCompanyLogo] = useState('https://images.unsplash.com/photo-1560179707-f14e90ef3623?auto=format&fit=crop&w=200&q=80');
-  const [companyName, setCompanyName] = useState('APEX REALTY ADVISORS GROUP');
+  const [companyName, setCompanyName] = useState('V ASSETRA PRIVATE LIMITED');
   const [gstPanNumber, setGstPanNumber] = useState('GSTIN: 06AAACA1234A1Z5 | PAN: AAACA1234A');
   
   const [proposedPrice, setProposedPrice] = useState(140);
-  const [securityDepositMonths, setSecurityDepositMonths] = useState(6);
-  const [lockInPeriodMonths, setLockInPeriodMonths] = useState(36);
+  const [maintenanceCharges, setMaintenanceCharges] = useState(15); // INR / Sq. ft. / Month
+  const [carParkingCharges, setCarParkingCharges] = useState(3500); // INR / Slot / Month
+  const [rentEscalation, setRentEscalation] = useState('15% Every 3 Years');
+  const [interestFreeSecurityDepositMonths, setInterestFreeSecurityDepositMonths] = useState(6);
+  const [leaseTermYears, setLeaseTermYears] = useState(5);
+  const [lockInYears, setLockInYears] = useState(3);
+  const [availability, setAvailability] = useState('Immediate Possession');
+  
   const [fitoutRentFreeDays, setFitoutRentFreeDays] = useState(90);
-  const [escalationPercent, setEscalationPercent] = useState(5);
   const [specialTerms, setSpecialTerms] = useState('Includes 3 months fit-out rent free period and reserved basement parking bay.');
   
   const [isGenerating, setIsGenerating] = useState(false);
@@ -92,8 +97,14 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
       propertyType: primaryProp?.type || 'Commercial',
       askingPrice: primaryProp?.price || 150,
       proposedPrice,
-      leaseTermMonths: 60,
-      escalationPercent,
+      leaseTermMonths: leaseTermYears * 12,
+      leaseTermYears,
+      lockInYears,
+      rentEscalation,
+      maintenanceCharges,
+      carParkingCharges,
+      interestFreeSecurityDepositMonths,
+      availability,
       specialTerms,
       validUntil: '2026-08-30',
       status: 'Sent',
@@ -194,24 +205,24 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
 
           {/* Commercial Terms Grid */}
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-            <h3 className="font-bold text-slate-800 text-xs">Commercial Terms & Escalation</h3>
+            <h3 className="font-bold text-slate-800 text-xs">Commercial Term Sheet Inputs</h3>
             
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="font-bold text-slate-600 block mb-0.5">Proposed Rate ($/sqft)</label>
+                <label className="font-bold text-slate-600 block mb-0.5">Offered Rent Rate ($ or INR/sqft)</label>
                 <input 
                   type="number" 
                   value={proposedPrice} 
                   onChange={e => setProposedPrice(Number(e.target.value))}
-                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white font-bold"
                 />
               </div>
               <div>
-                <label className="font-bold text-slate-600 block mb-0.5">Escalation % Yearly</label>
+                <label className="font-bold text-slate-600 block mb-0.5">Maintenance Charges (INR / Sq. ft. / Mo)</label>
                 <input 
                   type="number" 
-                  value={escalationPercent} 
-                  onChange={e => setEscalationPercent(Number(e.target.value))}
+                  value={maintenanceCharges} 
+                  onChange={e => setMaintenanceCharges(Number(e.target.value))}
                   className="w-full p-2 border border-slate-200 rounded-lg bg-white"
                 />
               </div>
@@ -219,11 +230,64 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="font-bold text-slate-600 block mb-0.5">Deposit (Months)</label>
+                <label className="font-bold text-slate-600 block mb-0.5">Car Parking Charges (INR / Slot / Mo)</label>
                 <input 
                   type="number" 
-                  value={securityDepositMonths} 
-                  onChange={e => setSecurityDepositMonths(Number(e.target.value))}
+                  value={carParkingCharges} 
+                  onChange={e => setCarParkingCharges(Number(e.target.value))}
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600 block mb-0.5">Rent Escalation</label>
+                <input 
+                  type="text" 
+                  value={rentEscalation} 
+                  onChange={e => setRentEscalation(e.target.value)}
+                  placeholder="e.g. 15% Every 3 Years"
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="font-bold text-slate-600 block mb-0.5">Interest Free Deposit (Months)</label>
+                <input 
+                  type="number" 
+                  value={interestFreeSecurityDepositMonths} 
+                  onChange={e => setInterestFreeSecurityDepositMonths(Number(e.target.value))}
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600 block mb-0.5">Availability Status</label>
+                <input 
+                  type="text" 
+                  value={availability} 
+                  onChange={e => setAvailability(e.target.value)}
+                  placeholder="e.g. Immediate Possession"
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="font-bold text-slate-600 block mb-0.5">Lease Term (Yrs)</label>
+                <input 
+                  type="number" 
+                  value={leaseTermYears} 
+                  onChange={e => setLeaseTermYears(Number(e.target.value))}
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-600 block mb-0.5">Lock-in Period (Yrs)</label>
+                <input 
+                  type="number" 
+                  value={lockInYears} 
+                  onChange={e => setLockInYears(Number(e.target.value))}
                   className="w-full p-2 border border-slate-200 rounded-lg bg-white"
                 />
               </div>
@@ -343,29 +407,53 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
 
           {/* Commercial Term Matrix */}
           <div className="space-y-3">
-            <h4 className="font-bold text-xs text-slate-900 uppercase tracking-wider">Commercial Term Sheet Summary</h4>
+            <h4 className="font-bold text-xs text-slate-900 uppercase tracking-wider flex items-center justify-between">
+              <span>Commercial Term Sheet Summary</span>
+              <span className="text-[10px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">Non-Binding Term Sheet</span>
+            </h4>
             
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                <span className="text-slate-400 text-[10px] font-bold block">Annual Escalation</span>
-                <span className="font-extrabold text-slate-900 text-sm">{escalationPercent}% Per Annum</span>
-              </div>
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                <span className="text-slate-400 text-[10px] font-bold block">Security Deposit</span>
-                <span className="font-extrabold text-slate-900 text-sm">{securityDepositMonths} Months Rent</span>
-              </div>
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                <span className="text-slate-400 text-[10px] font-bold block">Lock-in Period</span>
-                <span className="font-extrabold text-slate-900 text-sm">{lockInPeriodMonths} Months</span>
-              </div>
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                <span className="text-slate-400 text-[10px] font-bold block">Fit-Out Period</span>
-                <span className="font-extrabold text-slate-900 text-sm">{fitoutRentFreeDays} Days Free</span>
-              </div>
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 col-span-2">
-                <span className="text-slate-400 text-[10px] font-bold block">Special Covenants</span>
-                <span className="font-medium text-slate-800 text-xs">{specialTerms}</span>
-              </div>
+            <div className="border border-slate-200 rounded-2xl overflow-hidden text-xs bg-slate-50/50">
+              <table className="w-full text-left border-collapse">
+                <tbody className="divide-y divide-slate-200">
+                  <tr className="bg-white">
+                    <td className="p-3 font-bold text-slate-700 w-1/2">Maintenance Charges (INR / Sq. ft. / Month)</td>
+                    <td className="p-3 font-extrabold text-slate-900">INR {maintenanceCharges} / Sq. ft. / Month</td>
+                  </tr>
+                  <tr className="bg-slate-50/60">
+                    <td className="p-3 font-bold text-slate-700">Car Parking Charges (INR / Slot / Month)</td>
+                    <td className="p-3 font-extrabold text-slate-900">INR {carParkingCharges.toLocaleString()} / Slot / Month</td>
+                  </tr>
+                  <tr className="bg-white">
+                    <td className="p-3 font-bold text-slate-700">Rent Escalation</td>
+                    <td className="p-3 font-extrabold text-slate-900">{rentEscalation}</td>
+                  </tr>
+                  <tr className="bg-slate-50/60">
+                    <td className="p-3 font-bold text-slate-700">Interest Free Refundable Security Deposit</td>
+                    <td className="p-3 font-extrabold text-slate-900">{interestFreeSecurityDepositMonths} Months Rent</td>
+                  </tr>
+                  <tr className="bg-white">
+                    <td className="p-3 font-bold text-slate-700">Lease Term & Lock-in Period (Years)</td>
+                    <td className="p-3 font-extrabold text-slate-900">
+                      Lease Term: <span className="text-blue-700">{leaseTermYears} Years</span> &nbsp;|&nbsp; Lock-in: <span className="text-blue-700">{lockInYears} Years</span>
+                    </td>
+                  </tr>
+                  <tr className="bg-slate-50/60">
+                    <td className="p-3 font-bold text-slate-700">Availability</td>
+                    <td className="p-3 font-extrabold text-emerald-700 flex items-center gap-1.5">
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      {availability}
+                    </td>
+                  </tr>
+                  <tr className="bg-white">
+                    <td className="p-3 font-bold text-slate-700">Fit-Out Rent-Free Period</td>
+                    <td className="p-3 font-semibold text-slate-800">{fitoutRentFreeDays} Days Free</td>
+                  </tr>
+                  <tr className="bg-slate-50/60">
+                    <td className="p-3 font-bold text-slate-700">Special Terms & Covenants</td>
+                    <td className="p-3 font-medium text-slate-800">{specialTerms}</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
 

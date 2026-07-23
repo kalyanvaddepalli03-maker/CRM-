@@ -21,6 +21,7 @@ import { UserRole, NotificationItem } from '../../types';
 interface HeaderProps {
   currentRole?: UserRole;
   userRole?: string;
+  userName?: string;
   setRole?: (role: UserRole) => void;
   setUserRole?: (role: any) => void;
   currency: string;
@@ -36,6 +37,7 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   currentRole,
   userRole,
+  userName = 'Kalyan',
   setRole,
   setUserRole,
   currency,
@@ -45,7 +47,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenAddProperty,
   onSearch,
   onToggleMobileSidebar,
-  userEmail = 'alex.jensen@properp.com'
+  userEmail = 'kalyan@vassetra.com'
 }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showQuickMenu, setShowQuickMenu] = useState(false);
@@ -213,7 +215,7 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <img 
               src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80" 
-              alt="Alex Jensen"
+              alt={userName}
               className="w-full h-full object-cover"
             />
           </button>
@@ -221,8 +223,8 @@ export const Header: React.FC<HeaderProps> = ({
           {showUserMenu && (
             <div className="absolute right-0 mt-2 w-52 bg-white border border-slate-200 rounded-xl shadow-xl py-2 z-50 text-xs">
               <div className="px-4 py-2 border-b border-slate-100 font-medium">
-                <p className="font-bold text-slate-900">Alex Jensen</p>
-                <p className="text-[11px] text-slate-500">Senior Director</p>
+                <p className="font-bold text-slate-900">{userName}</p>
+                <p className="text-[11px] text-slate-500">{userEmail}</p>
               </div>
               <button className="w-full text-left px-4 py-1.5 text-slate-700 hover:bg-slate-50">Profile Settings</button>
               <button className="w-full text-left px-4 py-1.5 text-red-600 hover:bg-red-50 font-medium">Log Out</button>

@@ -123,51 +123,75 @@ export const ClientsList: React.FC<ClientsListProps> = ({
       </div>
 
       {/* Clients Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filteredClients.map(cli => (
-          <div key={cli.id} className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-lg transition space-y-3">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white font-extrabold flex items-center justify-center text-sm shadow-md">
-                  {cli.name.charAt(0)}
+      {filteredClients.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredClients.map(cli => (
+            <div key={cli.id} className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-lg transition space-y-3">
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white font-extrabold flex items-center justify-center text-sm shadow-md">
+                    {cli.name.charAt(0)}
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-900">{cli.name}</h3>
+                    <p className="text-xs text-slate-500">{cli.company || 'Private Principal'}</p>
+                  </div>
                 </div>
+                <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                  cli.type === 'Owner' ? 'bg-amber-100 text-amber-800' :
+                  cli.type === 'Developer' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
+                }`}>
+                  {cli.type}
+                </span>
+              </div>
+
+              <div className="space-y-1.5 text-xs text-slate-600 pt-2 border-t border-slate-100">
+                <div className="flex items-center gap-2">
+                  <Mail className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{cli.email}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Phone className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="font-mono">{cli.phone}</span>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
                 <div>
-                  <h3 className="font-bold text-sm text-slate-900">{cli.name}</h3>
-                  <p className="text-xs text-slate-500">{cli.company || 'Private Principal'}</p>
+                  <span className="text-[10px] text-slate-400 font-bold uppercase block">Deal Volume</span>
+                  <span className="font-extrabold text-slate-900">${(cli.totalVolume / 1000000).toFixed(1)}M</span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] text-slate-400 font-bold uppercase block">Contracts</span>
+                  <span className="font-bold text-blue-600">{cli.totalDealsCount} Closed</span>
                 </div>
               </div>
-              <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                cli.type === 'Owner' ? 'bg-amber-100 text-amber-800' :
-                cli.type === 'Developer' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
-              }`}>
-                {cli.type}
-              </span>
             </div>
-
-            <div className="space-y-1.5 text-xs text-slate-600 pt-2 border-t border-slate-100">
-              <div className="flex items-center gap-2">
-                <Mail className="w-3.5 h-3.5 text-slate-400" />
-                <span>{cli.email}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Phone className="w-3.5 h-3.5 text-slate-400" />
-                <span className="font-mono">{cli.phone}</span>
-              </div>
-            </div>
-
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
-              <div>
-                <span className="text-[10px] text-slate-400 font-bold uppercase block">Deal Volume</span>
-                <span className="font-extrabold text-slate-900">${(cli.totalVolume / 1000000).toFixed(1)}M</span>
-              </div>
-              <div className="text-right">
-                <span className="text-[10px] text-slate-400 font-bold uppercase block">Contracts</span>
-                <span className="font-bold text-blue-600">{cli.totalDealsCount} Closed</span>
-              </div>
-            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="p-12 text-center bg-white rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+          <div className="w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
+            <Users className="w-7 h-7" />
           </div>
-        ))}
-      </div>
+          <h3 className="text-base font-bold text-slate-800">
+            {searchQuery || activeTab !== 'All' ? 'No stakeholders found matching filter' : 'No Stakeholder Accounts Yet'}
+          </h3>
+          <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+            {searchQuery || activeTab !== 'All'
+              ? 'Try clearing your search term or switching to "All" account types.'
+              : 'Add your clients, tenants, developers, investors, or property owners to maintain organized CRM records.'}
+          </p>
+          <div className="pt-2">
+            <button
+              onClick={() => setShowAddModal(true)}
+              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-2 shadow-lg shadow-blue-600/20 transition active:scale-95"
+            >
+              <Plus className="w-4 h-4" /> Add Stakeholder Account
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Add Client Modal */}
       {showAddModal && (

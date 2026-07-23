@@ -21,7 +21,10 @@ import {
   FileSpreadsheet,
   CheckSquare,
   Square,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Pencil,
+  Trash2,
+  AlertTriangle
 } from 'lucide-react';
 import { BaseProperty, PropertyType, PropertyPurpose, PropertyStatus } from '../../types';
 import { PropertyComparisonModal } from './PropertyComparisonModal';
@@ -32,6 +35,8 @@ interface PropertyInventoryProps {
   setSelectedTypeFilter: (type: PropertyType | 'All') => void;
   onSelectProperty: (property: BaseProperty) => void;
   onOpenAddModal: () => void;
+  onEditProperty?: (property: BaseProperty) => void;
+  onDeleteProperty?: (propertyId: string) => void;
   currency: string;
 }
 
@@ -41,9 +46,12 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
   setSelectedTypeFilter,
   onSelectProperty,
   onOpenAddModal,
+  onEditProperty,
+  onDeleteProperty,
   currency
 }) => {
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+  const [propertyToDelete, setPropertyToDelete] = useState<BaseProperty | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [purposeFilter, setPurposeFilter] = useState<PropertyPurpose | 'All'>('All');
   const [statusFilter, setStatusFilter] = useState<PropertyStatus | 'All'>('All');
@@ -139,7 +147,16 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
   const formatPrice = (val: number, unit: string) => {
     const symbol = currency === 'INR' ? '₹' : currency === 'EUR' ? '€' : '$';
     if (unit === 'sqft') {
-      return `${symbol}${val}/sqft`;
+      return `${symbol}${val.toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US')}/sqft`;
+    }
+    if (currency === 'INR') {
+      if (val >= 10000000) {
+        return `₹${(val / 10000000).toFixed(2)} Cr`;
+      }
+      if (val >= 100000) {
+        return `₹${(val / 100000).toFixed(2)} Lakh`;
+      }
+      return `₹${val.toLocaleString('en-IN')}`;
     }
     if (val >= 1000000) {
       return `${symbol}${(val / 1000000).toFixed(2)}M`;
@@ -263,6 +280,8 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
               <option value="Negotiation">Negotiation</option>
               <option value="Sold">Sold</option>
               <option value="Leased">Leased</option>
+              <option value="Sold Out">Sold Out</option>
+              <option value="Leased Out">Leased Out</option>
             </select>
           </div>
 
@@ -321,7 +340,11 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
                   <div className="absolute top-3 right-3">
                     <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold shadow-md ${
                       prop.status === 'Available' ? 'bg-emerald-500 text-white' :
-                      prop.status === 'Negotiation' ? 'bg-amber-500 text-white' : 'bg-slate-700 text-white'
+                      prop.status === 'Negotiation' ? 'bg-amber-500 text-white' :
+                      prop.status === 'Reserved' ? 'bg-purple-500 text-white' :
+                      prop.status === 'Sold' || prop.status === 'Sold Out' ? 'bg-rose-600 text-white' :
+                      prop.status === 'Leased' || prop.status === 'Leased Out' ? 'bg-blue-600 text-white' :
+                      'bg-slate-700 text-white'
                     }`}>
                       {prop.status}
                     </span>
@@ -387,9 +410,36 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 pt-0 border-t border-slate-100 mt-2 flex items-center justify-between text-xs text-blue-600 font-semibold group-hover:underline">
-                <span>View Full Spec Sheet</span>
-                <ChevronRight className="w-4 h-4" />
+              <div className="p-4 pt-2 border-t border-slate-100 mt-2 flex items-center justify-between text-xs gap-2">
+                <div className="flex items-center gap-1.5">
+                  {onEditProperty && (
+                    <button 
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEditProperty(prop);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-500 hover:text-white text-amber-800 font-bold text-xs flex items-center gap-1 transition shadow-sm border border-amber-200/80"
+                    >
+                      <Pencil className="w-3 h-3" /> Edit
+                    </button>
+                  )}
+                  {onDeleteProperty && (
+                    <button 
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPropertyToDelete(prop);
+                      }}
+                      className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 font-bold text-xs flex items-center gap-1 transition shadow-sm border border-rose-200/80"
+                      title="Delete Property"
+                    >
+                      <Trash2 className="w-3 h-3" /> Delete
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 text-blue-600 font-semibold group-hover:underline ml-auto">
+                  <span>View Specs</span>
+                  <ChevronRight className="w-4 h-4" />
+                </div>
               </div>
             </div>
           ))}
@@ -439,15 +489,44 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
                     <td className="p-3.5">
                       <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                         prop.status === 'Available' ? 'bg-emerald-100 text-emerald-800' :
-                        prop.status === 'Negotiation' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'
+                        prop.status === 'Negotiation' ? 'bg-amber-100 text-amber-800' :
+                        prop.status === 'Reserved' ? 'bg-purple-100 text-purple-800' :
+                        prop.status === 'Sold' || prop.status === 'Sold Out' ? 'bg-rose-100 text-rose-800' :
+                        prop.status === 'Leased' || prop.status === 'Leased Out' ? 'bg-blue-100 text-blue-800' :
+                        'bg-slate-100 text-slate-700'
                       }`}>
                         {prop.status}
                       </span>
                     </td>
                     <td className="p-3.5 text-right pr-5">
-                      <button className="px-3 py-1 rounded-lg bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-600 font-bold text-xs transition">
-                        View Specs
-                      </button>
+                      <div className="flex items-center justify-end gap-1.5">
+                        {onEditProperty && (
+                          <button 
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onEditProperty(prop);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-500 hover:text-white text-amber-800 font-bold text-xs transition flex items-center gap-1 border border-amber-200/80"
+                          >
+                            <Pencil className="w-3 h-3" /> Edit
+                          </button>
+                        )}
+                        {onDeleteProperty && (
+                          <button 
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPropertyToDelete(prop);
+                            }}
+                            className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 font-bold text-xs transition flex items-center gap-1 border border-rose-200/80"
+                            title="Delete Property"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                        <button className="px-3 py-1 rounded-lg bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-600 font-bold text-xs transition">
+                          View Specs
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -458,10 +537,28 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
       )}
 
       {filteredProperties.length === 0 && (
-        <div className="p-12 text-center bg-white rounded-2xl border border-slate-200">
-          <Building2 className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-slate-800">No properties found matching filter</h3>
-          <p className="text-xs text-slate-500 mt-1">Try resetting search query or selecting 'All' inventory type.</p>
+        <div className="p-12 text-center bg-white rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+          <div className="w-14 h-14 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+            <Building2 className="w-7 h-7" />
+          </div>
+          <h3 className="text-base font-bold text-slate-800">
+            {searchQuery || selectedTypeFilter !== 'All' || purposeFilter !== 'All' || statusFilter !== 'All'
+              ? 'No properties found matching your filter'
+              : 'No Property Listings in Inventory Yet'}
+          </h3>
+          <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+            {searchQuery || selectedTypeFilter !== 'All' || purposeFilter !== 'All' || statusFilter !== 'All'
+              ? 'Try resetting your search query or setting type and status filters to "All".'
+              : 'Get started by adding your first commercial, warehouse, retail, or land property using the ERP Property Wizard.'}
+          </p>
+          <div className="pt-2">
+            <button
+              onClick={onOpenAddModal}
+              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-2 shadow-lg shadow-blue-600/20 transition active:scale-95"
+            >
+              <Plus className="w-4 h-4" /> Add First Property Listing
+            </button>
+          </div>
         </div>
       )}
 
@@ -472,6 +569,47 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
         selectedProperties={selectedPropertiesForCompare}
         currency={currency}
       />
+
+      {/* Delete Confirmation Modal */}
+      {propertyToDelete && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white max-w-md w-full rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4">
+            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            
+            <div className="text-center space-y-2">
+              <h3 className="text-lg font-bold text-slate-900">Delete Property Listing?</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Are you sure you want to permanently delete property listing <strong className="text-slate-900">{propertyToDelete.code}</strong> — <span className="font-semibold text-slate-800">{propertyToDelete.title}</span>?
+              </p>
+              <div className="p-3 bg-amber-50 rounded-xl text-amber-800 text-[11px] text-left border border-amber-200/80">
+                ⚠️ This will remove the listing from active ERP inventory, matching client proposals, and deal pipelines.
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                onClick={() => setPropertyToDelete(null)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 transition"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  if (onDeleteProperty && propertyToDelete) {
+                    onDeleteProperty(propertyToDelete.id);
+                  }
+                  setPropertyToDelete(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/30 transition"
+              >
+                <Trash2 className="w-4 h-4" /> Delete Property
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

@@ -32,30 +32,30 @@ export const ERPSettings: React.FC<ERPSettingsProps> = ({
 
   // Company Profile Form State
   const [companyProfile, setCompanyProfile] = useState({
-    name: 'Apex Realty Advisors Group',
+    name: 'V Assetra Private Limited',
     logoUrl: 'https://images.unsplash.com/photo-1560179707-f14e90ef3623?auto=format&fit=crop&w=200&q=80',
-    gstNumber: '06AAACA1234A1Z5',
-    panNumber: 'AAACA1234A',
-    corporateEmail: 'contact@apexrealtyadvisors.com',
-    phone: '+1 (800) 555-APEX',
-    address: 'Suite 4200, Salesforce Tower, 415 Mission St, San Francisco, CA 94105'
+    gstNumber: '36AAACV1234A1Z5',
+    panNumber: 'AAACV1234A',
+    corporateEmail: 'contact@vassetra.com',
+    phone: '+91 (800) 555-7890',
+    address: 'V Assetra Towers, Financial District, Hyderabad, Telangana'
   });
 
   // Integration Form State
   const [integrations, setIntegrations] = useState({
     smtpHost: 'smtp.mailgun.org',
     smtpPort: '587',
-    smtpUser: 'postmaster@apexrealty.com',
+    smtpUser: 'contact@vassetra.com',
     googleMapsApiKey: 'AIzaSyA_REAL_ESTATE_MAPS_KEY_2026',
-    cloudStorageBucket: 's3://apex-erp-media-assets-prod',
-    firebaseProjectId: 'apex-realty-erp'
+    cloudStorageBucket: 's3://vassetra-erp-media-assets-prod',
+    firebaseProjectId: 'vassetra-realty-erp'
   });
 
   // Invoicing & Template Defaults
   const [invoicing, setInvoicing] = useState({
     taxGstRate: 18,
     paymentTermsDays: 15,
-    proposalHeader: 'APEX REALTY ENTERPRISE LEASE PROPOSAL',
+    proposalHeader: 'V ASSETRA PRIVATE LIMITED LEASE PROPOSAL',
     proposalFooterTerms: 'This proposal is valid for 30 days from date of issue. Subject to board approval and executed lease deed.'
   });
 

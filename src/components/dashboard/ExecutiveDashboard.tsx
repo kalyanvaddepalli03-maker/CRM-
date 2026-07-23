@@ -76,7 +76,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
   const siteVisits = props.siteVisits || [];
   const activities = props.activities || [];
   const notifications = props.notifications || [];
-  const currency = props.currency || 'USD';
+  const currency = props.currency || 'INR';
   const onOpenQuickAction = props.onOpenQuickAction || (() => {});
   const onSelectProperty = props.onSelectProperty || (() => {});
   const onNavigateTab = props.onNavigateTab || props.onNavigate || (() => {});
@@ -88,10 +88,44 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
   const residentialCount = properties.filter(p => p.type === 'Residential').length;
   const landCount = properties.filter(p => p.type === 'Land').length;
 
+  const availablePropsCount = properties.filter(p => p.status === 'Available').length;
+  const avgLeadScore = leads.length > 0 
+    ? Math.round(leads.reduce((sum, l) => sum + (l.score || 0), 0) / leads.length) 
+    : 0;
+
+  const rawPropertyDistribution = [
+    { name: 'Commercial', value: totalProps > 0 ? Math.round((commercialCount / totalProps) * 100) : 0, color: '#0F172A' },
+    { name: 'Warehouse', value: totalProps > 0 ? Math.round((warehouseCount / totalProps) * 100) : 0, color: '#2563EB' },
+    { name: 'Retail', value: totalProps > 0 ? Math.round((retailCount / totalProps) * 100) : 0, color: '#F59E0B' },
+    { name: 'Residential', value: totalProps > 0 ? Math.round((residentialCount / totalProps) * 100) : 0, color: '#16A34A' },
+    { name: 'Land', value: totalProps > 0 ? Math.round((landCount / totalProps) * 100) : 0, color: '#DC2626' }
+  ];
+
+  const pieChartData = totalProps > 0 
+    ? rawPropertyDistribution.filter(d => d.value > 0)
+    : [{ name: 'No Inventory Yet', value: 100, color: '#CBD5E1' }];
+
+  const activeLeadFunnel = [
+    { stage: 'Inbound Leads', count: leads.length, fill: '#2563EB' },
+    { stage: 'Requirement', count: leads.filter(l => l.stage === 'Requirement Gathering' || l.stage === 'Contacted').length, fill: '#3B82F6' },
+    { stage: 'Site Visited', count: leads.filter(l => l.stage === 'Site Visit Scheduled' || l.stage === 'Site Visited').length, fill: '#60A5FA' },
+    { stage: 'Negotiation', count: leads.filter(l => l.stage === 'Negotiation').length, fill: '#F59E0B' },
+    { stage: 'Closed Won', count: leads.filter(l => l.stage === 'Closed Won').length, fill: '#16A34A' }
+  ];
+
   const totalRevenueNumber = deals.reduce((sum, d) => sum + d.value, 0);
 
   const formatCurrency = (val: number) => {
     const symbol = currency === 'INR' ? '₹' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : currency === 'AED' ? 'AED ' : '$';
+    if (currency === 'INR') {
+      if (val >= 10000000) {
+        return `₹${(val / 10000000).toFixed(2)} Cr`;
+      }
+      if (val >= 100000) {
+        return `₹${(val / 100000).toFixed(2)} Lakh`;
+      }
+      return `₹${val.toLocaleString('en-IN')}`;
+    }
     if (val >= 1000000) {
       return `${symbol}${(val / 1000000).toFixed(2)}M`;
     }
@@ -121,10 +155,10 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
               <span className="text-slate-400 text-xs font-medium">Updated Real-Time</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Real Estate Enterprise Control Tower
+              V Assetra Control Tower
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl leading-relaxed">
-              Managing commercial floor plates, logistics parks, retail anchors, and land developments with live deal flow and AI lead matchmaking.
+              <span className="text-amber-400 font-bold">Property. Intelligence. Growth.</span> — Managing commercial floor plates, logistics parks, retail anchors, and land developments with live deal flow and AI lead matchmaking.
             </p>
           </div>
 
@@ -182,7 +216,13 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
           </div>
           <div className="text-2xl font-black text-slate-900">{totalProps}</div>
           <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1 mt-1">
-            <TrendingUp className="w-3 h-3" /> +12% this month
+            {totalProps > 0 ? (
+              <>
+                <TrendingUp className="w-3 h-3" /> {availablePropsCount} Available
+              </>
+            ) : (
+              <span className="text-slate-400 font-normal">0 Properties Listed</span>
+            )}
           </span>
         </div>
 
@@ -274,7 +314,13 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
           </div>
           <div className="text-2xl font-black text-slate-900">{leads.length}</div>
           <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1 mt-1">
-            <TrendingUp className="w-3 h-3" /> 88 Avg Score
+            {leads.length > 0 ? (
+              <>
+                <TrendingUp className="w-3 h-3" /> {avgLeadScore > 0 ? `${avgLeadScore} Avg Score` : `${leads.length} Active Leads`}
+              </>
+            ) : (
+              <span className="text-slate-400 font-normal">0 Active Leads</span>
+            )}
           </span>
         </div>
 
@@ -290,7 +336,9 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
             </div>
           </div>
           <div className="text-2xl font-black text-slate-900">{clients.length}</div>
-          <span className="text-[10px] text-slate-500 font-medium mt-1 inline-block">4 Corporate Tenants</span>
+          <span className="text-[10px] text-slate-500 font-medium mt-1 inline-block">
+            {clients.length > 0 ? `${clients.length} Total Accounts` : '0 Clients Registered'}
+          </span>
         </div>
 
         {/* Deals */}
@@ -305,7 +353,9 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
             </div>
           </div>
           <div className="text-2xl font-black text-slate-900">{deals.length}</div>
-          <span className="text-[10px] text-amber-600 font-semibold mt-1 inline-block">Term Sheets Active</span>
+          <span className="text-[10px] text-amber-600 font-semibold mt-1 inline-block">
+            {deals.length > 0 ? `${deals.filter(d => d.stage === 'Term Sheet' || d.stage === 'Negotiation').length} Term Sheets Active` : '0 Deals in Progress'}
+          </span>
         </div>
 
         {/* Revenue */}
@@ -321,7 +371,13 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
           </div>
           <div className="text-2xl font-black text-white">{formatCurrency(totalRevenueNumber)}</div>
           <span className="text-[10px] text-emerald-400 font-medium flex items-center gap-1 mt-1">
-            <ArrowUpRight className="w-3 h-3" /> +24.8% YoY
+            {totalRevenueNumber > 0 ? (
+              <>
+                <ArrowUpRight className="w-3 h-3" /> Active Deal Flow
+              </>
+            ) : (
+              <span className="text-slate-400 font-normal">0 Revenue Value</span>
+            )}
           </span>
         </div>
 
@@ -338,7 +394,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
                 <Activity className="w-4 h-4 text-blue-600" />
                 Monthly Revenue & Transaction Velocity
               </h2>
-              <p className="text-xs text-slate-500">Commercial lease deal flow ($M) and total lease signoffs</p>
+              <p className="text-xs text-slate-500">Commercial lease deal flow ({currency === 'INR' ? '₹ Cr' : '$M'}) and total lease signoffs</p>
             </div>
             <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-semibold text-xs">2026 YTD</span>
           </div>
@@ -359,7 +415,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
                   contentStyle={{ backgroundColor: '#0F172A', borderRadius: '12px', borderColor: '#334155', color: '#fff', fontSize: '12px' }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Area type="monotone" dataKey="revenue" name="Revenue ($M)" stroke="#2563EB" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
+                <Area type="monotone" dataKey="revenue" name={currency === 'INR' ? "Revenue (₹ Cr)" : "Revenue ($M)"} stroke="#2563EB" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
                 <Area type="monotone" dataKey="leases" name="Lease Contracts" stroke="#16A34A" strokeWidth={2} fillOpacity={0.1} fill="#16A34A" />
               </AreaChart>
             </ResponsiveContainer>
@@ -376,16 +432,16 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
-                    data={PROPERTY_DISTRIBUTION_DATA}
+                    data={pieChartData}
                     cx="50%"
                     cy="50%"
                     innerRadius={50}
                     outerRadius={75}
-                    paddingAngle={5}
+                    paddingAngle={totalProps > 0 ? 5 : 0}
                     dataKey="value"
                   >
-                    {PROPERTY_DISTRIBUTION_DATA.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    {pieChartData.map((entry, index) => (
+                      <Cell key={`pie-cell-${entry.name}-${index}`} fill={entry.color} />
                     ))}
                   </Pie>
                   <Tooltip contentStyle={{ backgroundColor: '#0F172A', borderRadius: '8px', color: '#fff', fontSize: '11px' }} />
@@ -395,7 +451,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-100">
-            {PROPERTY_DISTRIBUTION_DATA.map((item) => (
+            {rawPropertyDistribution.map((item) => (
               <div key={item.name} className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
                 <span className="text-slate-600 font-medium text-[11px]">{item.name} ({item.value}%)</span>
@@ -426,14 +482,14 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
 
           <div className="h-56 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={LEAD_FUNNEL_DATA} layout="vertical" margin={{ top: 5, right: 30, left: 40, bottom: 5 }}>
+              <BarChart data={activeLeadFunnel} layout="vertical" margin={{ top: 5, right: 30, left: 40, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" horizontal={false} />
-                <XAxis type="number" stroke="#94A3B8" fontSize={11} />
+                <XAxis type="number" stroke="#94A3B8" fontSize={11} allowDecimals={false} />
                 <YAxis dataKey="stage" type="category" stroke="#475569" fontSize={11} width={100} />
                 <Tooltip contentStyle={{ backgroundColor: '#0F172A', borderRadius: '8px', color: '#fff', fontSize: '12px' }} />
                 <Bar dataKey="count" radius={[0, 8, 8, 0]}>
-                  {LEAD_FUNNEL_DATA.map((entry, index) => (
-                    <Cell key={`funnel-${index}`} fill={entry.fill} />
+                  {activeLeadFunnel.map((entry, index) => (
+                    <Cell key={`funnel-cell-${entry.stage}-${index}`} fill={entry.fill} />
                   ))}
                 </Bar>
               </BarChart>
@@ -503,47 +559,65 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {latestPropertiesList.map((prop) => (
-              <div 
-                key={prop.id}
-                onClick={() => onSelectProperty(prop)}
-                className="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/50 hover:bg-white hover:border-blue-300 hover:shadow-md transition cursor-pointer group"
-              >
-                <div className="relative h-32 rounded-xl overflow-hidden mb-3">
-                  <img 
-                    src={prop.images[0]} 
-                    alt={prop.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                  />
-                  <div className="absolute top-2 left-2 flex gap-1.5">
-                    <span className="px-2 py-0.5 rounded-md bg-slate-900/80 backdrop-blur-md text-white text-[10px] font-bold">
-                      {prop.type}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold">
-                      {prop.purpose}
-                    </span>
+          {latestPropertiesList.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {latestPropertiesList.map((prop) => (
+                <div 
+                  key={prop.id}
+                  onClick={() => onSelectProperty(prop)}
+                  className="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/50 hover:bg-white hover:border-blue-300 hover:shadow-md transition cursor-pointer group"
+                >
+                  <div className="relative h-32 rounded-xl overflow-hidden mb-3">
+                    <img 
+                      src={prop.images[0]} 
+                      alt={prop.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    />
+                    <div className="absolute top-2 left-2 flex gap-1.5">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-900/80 backdrop-blur-md text-white text-[10px] font-bold">
+                        {prop.type}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold">
+                        {prop.purpose}
+                      </span>
+                    </div>
+                    <div className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-slate-900/90 text-amber-400 font-extrabold text-xs">
+                      {prop.priceUnit === 'sqft' ? `${currency === 'INR' ? '₹' : '$'}${prop.price}/sqft` : formatCurrency(prop.price)}
+                    </div>
                   </div>
-                  <div className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-slate-900/90 text-amber-400 font-extrabold text-xs">
-                    {prop.priceUnit === 'sqft' ? `$${prop.price}/sqft` : `$${(prop.price / 1000000).toFixed(1)}M`}
+
+                  <h3 className="font-bold text-xs text-slate-900 line-clamp-1 group-hover:text-blue-600 transition">
+                    {prop.title}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-1 line-clamp-1">
+                    <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                    {prop.city}, {prop.state}
+                  </p>
+
+                  <div className="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[10px] text-slate-500 font-medium">
+                    <span>Area: {prop.carpetAreaSqFt.toLocaleString()} sqft</span>
+                    <span className="text-emerald-600 font-bold">{prop.status}</span>
                   </div>
                 </div>
-
-                <h3 className="font-bold text-xs text-slate-900 line-clamp-1 group-hover:text-blue-600 transition">
-                  {prop.title}
-                </h3>
-                <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-1 line-clamp-1">
-                  <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                  {prop.city}, {prop.state}
-                </p>
-
-                <div className="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[10px] text-slate-500 font-medium">
-                  <span>Area: {prop.carpetAreaSqFt.toLocaleString()} sqft</span>
-                  <span className="text-emerald-600 font-bold">{prop.status}</span>
-                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="py-10 px-4 text-center bg-slate-50/60 rounded-2xl border border-dashed border-slate-200/80">
+              <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3">
+                <Building2 className="w-6 h-6" />
               </div>
-            ))}
-          </div>
+              <h3 className="text-sm font-bold text-slate-800">No Properties in ERP Inventory Yet</h3>
+              <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+                Your enterprise inventory is currently clean and ready for real property listings.
+              </p>
+              <button
+                onClick={() => onOpenQuickAction('property')}
+                className="mt-4 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-md shadow-blue-600/20 transition active:scale-95"
+              >
+                <Plus className="w-4 h-4" /> Add First Property
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Live Activity Stream */}
@@ -556,17 +630,23 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
             <span className="text-[10px] text-slate-400 font-semibold uppercase">System Live</span>
           </div>
 
-          <div className="space-y-3.5 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
-            {activities.map((act) => (
-              <div key={act.id} className="relative pl-7 text-xs">
-                <div className="absolute left-1.5 top-1 w-3 h-3 rounded-full bg-blue-600 ring-4 ring-white" />
-                <p className="text-slate-800 font-medium">
-                  <span className="font-bold text-slate-900">{act.user}</span> {act.action} <span className="font-semibold text-blue-600">{act.target}</span>
-                </p>
-                <span className="text-[10px] text-slate-400 font-normal mt-0.5 block">{act.time}</span>
-              </div>
-            ))}
-          </div>
+          {activities.length > 0 ? (
+            <div className="space-y-3.5 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+              {activities.map((act) => (
+                <div key={act.id} className="relative pl-7 text-xs">
+                  <div className="absolute left-1.5 top-1 w-3 h-3 rounded-full bg-blue-600 ring-4 ring-white" />
+                  <p className="text-slate-800 font-medium">
+                    <span className="font-bold text-slate-900">{act.user}</span> {act.action} <span className="font-semibold text-blue-600">{act.target}</span>
+                  </p>
+                  <span className="text-[10px] text-slate-400 font-normal mt-0.5 block">{act.time}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-6 text-xs text-slate-400 font-medium">
+              No recent audit log activities logged yet.
+            </div>
+          )}
         </div>
 
       </div>
