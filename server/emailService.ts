@@ -20,10 +20,10 @@ const emailAuditLogs: EmailLogEntry[] = [
     id: 'log-seed-01',
     type: 'new_lead',
     subject: '🔥 [NEW LEAD] High Priority: Reliance Digital Logistics (Warehouse) - ₹4.50 Cr',
-    to: ['sales-team@vassetra.com', 'sarah.jenkins@vassetra.com'],
-    from: 'V Assetra CRM <notifications@vassetra.com>',
+    to: ['sales-team@vassetraa.com', 'sarah.jenkins@vassetraa.com'],
+    from: 'V ASSETRAA CRM <notifications@vassetraa.com>',
     previewText: 'A new high-priority lead Reliance Digital Logistics has entered the CRM pipeline seeking 45,000 sqft warehouse.',
-    htmlContent: '<div style="font-family: Arial, sans-serif; padding: 20px; color: #1e293b;"><h2 style="color: #1e3a8a;">V Assetra LLP - New Lead Alert</h2><p><strong>Client:</strong> Reliance Digital Logistics</p><p><strong>Budget:</strong> ₹4.50 Cr</p><p><strong>Category:</strong> Warehouse (Grade A)</p><p><strong>Assigned Executive:</strong> Sarah Jenkins</p></div>',
+    htmlContent: '<div style="font-family: Arial, sans-serif; padding: 20px; color: #1e293b;"><h2 style="color: #1e3a8a;">V ASSETRAA - New Lead Alert</h2><p><strong>Client:</strong> Reliance Digital Logistics</p><p><strong>Budget:</strong> ₹4.50 Cr</p><p><strong>Category:</strong> Warehouse (Grade A)</p><p><strong>Assigned Executive:</strong> Sarah Jenkins</p></div>',
     status: 'delivered',
     timestamp: new Date(Date.now() - 3600000 * 4).toISOString(),
     metadata: {
@@ -37,10 +37,10 @@ const emailAuditLogs: EmailLogEntry[] = [
     id: 'log-seed-02',
     type: 'site_visit_confirmed',
     subject: '📍 [SITE VISIT CONFIRMED] Cyber Gateway Tech Park with Ananya Deshmukh on 2026-08-28 at 11:00 AM',
-    to: ['sales-team@vassetra.com', 'marcus.thorne@vassetra.com'],
-    from: 'V Assetra CRM <notifications@vassetra.com>',
+    to: ['sales-team@vassetraa.com', 'marcus.thorne@vassetraa.com'],
+    from: 'V ASSETRAA CRM <notifications@vassetraa.com>',
     previewText: 'Walkthrough confirmed for Cyber Gateway Tech Park with client Ananya Deshmukh on 2026-08-28 at 11:00 AM.',
-    htmlContent: '<div style="font-family: Arial, sans-serif; padding: 20px; color: #1e293b;"><h2 style="color: #1e3a8a;">V Assetra LLP - Site Visit Confirmed</h2><p><strong>Asset:</strong> Cyber Gateway Tech Park</p><p><strong>Client:</strong> Ananya Deshmukh (+91 98450 33211)</p><p><strong>Time:</strong> 2026-08-28 @ 11:00 AM</p><p><strong>Executive:</strong> Marcus Thorne</p></div>',
+    htmlContent: '<div style="font-family: Arial, sans-serif; padding: 20px; color: #1e293b;"><h2 style="color: #1e3a8a;">V ASSETRAA - Site Visit Confirmed</h2><p><strong>Asset:</strong> Cyber Gateway Tech Park</p><p><strong>Client:</strong> Ananya Deshmukh (+91 98450 33211)</p><p><strong>Time:</strong> 2026-08-28 @ 11:00 AM</p><p><strong>Executive:</strong> Marcus Thorne</p></div>',
     status: 'delivered',
     timestamp: new Date(Date.now() - 3600000 * 2).toISOString(),
     metadata: {
@@ -93,7 +93,7 @@ export function generateNewLeadEmailTemplate(lead: {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>New Lead Alert - V Assetra CRM</title>
+  <title>New Lead Alert - V ASSETRAA CRM</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f1f5f9; padding: 30px 10px;">
@@ -109,7 +109,7 @@ export function generateNewLeadEmailTemplate(lead: {
                 <tr>
                   <td>
                     <div style="font-size: 18px; font-weight: 800; color: #ffffff; letter-spacing: 0.5px; text-transform: uppercase;">
-                      V ASSETRA LLP
+                      V ASSETRAA
                     </div>
                     <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">
                       Enterprise Real Estate CRM & Advisory Pipeline
@@ -234,7 +234,7 @@ export function generateNewLeadEmailTemplate(lead: {
                     <a href="tel:${lead.phone}" style="display: inline-block; background-color: #2563eb; color: #ffffff; font-size: 13px; font-weight: 700; text-decoration: none; padding: 12px 24px; border-radius: 10px; margin-right: 10px; box-shadow: 0 4px 12px rgba(37,99,235,0.25);">
                       📞 Call ${lead.clientName}
                     </a>
-                    <a href="mailto:${lead.email}?subject=Regarding%20Your%20Real%20Estate%20Requirement%20-%20V%20Assetra" style="display: inline-block; background-color: #0f172a; color: #ffffff; font-size: 13px; font-weight: 700; text-decoration: none; padding: 12px 24px; border-radius: 10px;">
+                    <a href="mailto:${lead.email}?subject=Regarding%20Your%20Real%20Estate%20Requirement%20-%20V%20ASSETRAA" style="display: inline-block; background-color: #0f172a; color: #ffffff; font-size: 13px; font-weight: 700; text-decoration: none; padding: 12px 24px; border-radius: 10px;">
                       ✉️ Send Introduction Email
                     </a>
                   </td>
@@ -247,11 +247,11 @@ export function generateNewLeadEmailTemplate(lead: {
           <tr>
             <td style="background-color: #f8fafc; padding: 20px 30px; border-top: 1px solid #e2e8f0; text-align: center;">
               <div style="font-size: 11px; color: #64748b; line-height: 1.5;">
-                This is an automated dispatch from the <strong>V Assetra ERP & CRM Platform</strong>.<br>
+                This is an automated dispatch from the <strong>V ASSETRAA ERP & CRM Platform</strong>.<br>
                 Dispatched to Sales Team at <strong>${nowStr}</strong> | Lead ID: <code>${lead.id}</code>
               </div>
               <div style="font-size: 10px; color: #94a3b8; margin-top: 8px;">
-                V ASSETRA LLP | Institutional Advisory & Capital Solutions | Hyderabad, India
+                V ASSETRAA | Institutional Advisory & Capital Solutions | Hyderabad, India
               </div>
             </td>
           </tr>
@@ -297,7 +297,7 @@ export function generateSiteVisitEmailTemplate(visit: {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Site Visit Confirmed - V Assetra CRM</title>
+  <title>Site Visit Confirmed - V ASSETRAA CRM</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f1f5f9; padding: 30px 10px;">
@@ -313,7 +313,7 @@ export function generateSiteVisitEmailTemplate(visit: {
                 <tr>
                   <td>
                     <div style="font-size: 18px; font-weight: 800; color: #ffffff; letter-spacing: 0.5px; text-transform: uppercase;">
-                      V ASSETRA LLP
+                      V ASSETRAA
                     </div>
                     <div style="font-size: 11px; color: #cbd5e1; margin-top: 2px;">
                       Site Tour Scheduler & Field Operations
@@ -445,11 +445,11 @@ export function generateSiteVisitEmailTemplate(visit: {
           <tr>
             <td style="background-color: #f8fafc; padding: 20px 30px; border-top: 1px solid #e2e8f0; text-align: center;">
               <div style="font-size: 11px; color: #64748b; line-height: 1.5;">
-                Automated Tour Dispatch from <strong>V Assetra Site Operations</strong>.<br>
+                Automated Tour Dispatch from <strong>V ASSETRAA Site Operations</strong>.<br>
                 Dispatched to Sales Team at <strong>${nowStr}</strong> | Tour ID: <code>${visit.id}</code>
               </div>
               <div style="font-size: 10px; color: #94a3b8; margin-top: 8px;">
-                V ASSETRA LLP | Institutional Advisory & Capital Solutions
+                V ASSETRAA | Institutional Advisory & Capital Solutions
               </div>
             </td>
           </tr>
@@ -478,8 +478,8 @@ export async function sendEmailNotification(payload: {
   previewText?: string;
   metadata?: Record<string, any>;
 }): Promise<EmailLogEntry> {
-  const defaultSalesEmail = process.env.SALES_TEAM_EMAIL || 'sales-team@vassetra.com';
-  const defaultSender = process.env.NOTIFICATION_SENDER_EMAIL || 'notifications@vassetra.com';
+  const defaultSalesEmail = process.env.SALES_TEAM_EMAIL || 'sales-team@vassetraa.com';
+  const defaultSender = process.env.NOTIFICATION_SENDER_EMAIL || 'notifications@vassetraa.com';
   
   const toList = payload.recipients && payload.recipients.length > 0 
     ? payload.recipients 
@@ -508,7 +508,7 @@ export async function sendEmailNotification(payload: {
       });
 
       await transporter.sendMail({
-        from: `"V Assetra CRM" <${defaultSender}>`,
+        from: `"V ASSETRAA CRM" <${defaultSender}>`,
         to: toList.join(', '),
         subject: payload.subject,
         html: payload.html
@@ -535,7 +535,7 @@ export async function sendEmailNotification(payload: {
     type: payload.type,
     subject: payload.subject,
     to: toList,
-    from: `V Assetra Notifications <${defaultSender}>`,
+    from: `V ASSETRAA Notifications <${defaultSender}>`,
     previewText: payload.previewText || payload.subject,
     htmlContent: payload.html,
     status: deliveryStatus,

@@ -60,7 +60,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenEmailCenter,
   onSearch,
   onToggleMobileSidebar,
-  userEmail = 'kalyan@vassetra.com'
+  userEmail = 'kalyan@vassetraa.com'
 }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showQuickMenu, setShowQuickMenu] = useState(false);

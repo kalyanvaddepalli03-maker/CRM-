@@ -697,7 +697,7 @@ export const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({
             </div>
 
             <span className="text-[11px] text-slate-400 font-mono hidden sm:inline">
-              V Assetra Enterprise ERP
+              V ASSETRAA Enterprise ERP
             </span>
           </div>
 

@@ -22,8 +22,8 @@ export interface EmailDispatchResult {
 }
 
 // Local storage key for custom sales team email distribution list
-const SALES_EMAIL_LIST_KEY = 'vassetra_sales_email_recipients';
-const AUTO_EMAIL_RULES_KEY = 'vassetra_auto_email_rules';
+const SALES_EMAIL_LIST_KEY = 'vassetraa_sales_email_recipients';
+const AUTO_EMAIL_RULES_KEY = 'vassetraa_auto_email_rules';
 
 export interface AutoEmailRules {
   notifyOnNewLead: boolean;
@@ -36,7 +36,7 @@ export const DEFAULT_EMAIL_RULES: AutoEmailRules = {
   notifyOnNewLead: true,
   notifyOnSiteVisit: true,
   ccAssignedAgent: true,
-  salesTeamEmails: ['sales-team@vassetra.com', 'leads-desk@vassetra.com']
+  salesTeamEmails: ['sales-team@vassetraa.com', 'leads-desk@vassetraa.com']
 };
 
 export function getAutoEmailRules(): AutoEmailRules {
@@ -76,7 +76,7 @@ export async function sendNewLeadEmailAlert(
 
   // Optionally CC the assigned agent if they have an email configured
   if (rules.ccAssignedAgent && lead.assignedAgent) {
-    const agentEmail = lead.assignedAgent.toLowerCase().replace(/\s+/g, '.') + '@vassetra.com';
+    const agentEmail = lead.assignedAgent.toLowerCase().replace(/\s+/g, '.') + '@vassetraa.com';
     if (!recipients.includes(agentEmail)) {
       recipients.push(agentEmail);
     }
@@ -132,7 +132,7 @@ export async function sendSiteVisitConfirmedEmailAlert(
 
   if (rules.ccAssignedAgent && (visit.agentName || visit.assignedExecutive)) {
     const agentName = visit.agentName || visit.assignedExecutive || '';
-    const agentEmail = agentName.toLowerCase().replace(/\s+/g, '.') + '@vassetra.com';
+    const agentEmail = agentName.toLowerCase().replace(/\s+/g, '.') + '@vassetraa.com';
     if (!recipients.includes(agentEmail)) {
       recipients.push(agentEmail);
     }

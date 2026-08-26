@@ -44,7 +44,7 @@ export const EmailNotificationCenterModal: React.FC<EmailNotificationCenterModal
   
   // Test Email State
   const [testType, setTestType] = useState<'new_lead' | 'site_visit_confirmed'>('new_lead');
-  const [testEmail, setTestEmail] = useState('sales-team@vassetra.com');
+  const [testEmail, setTestEmail] = useState('sales-team@vassetraa.com');
   const [isSendingTest, setIsSendingTest] = useState(false);
   const [testStatusMessage, setTestStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -372,7 +372,7 @@ export const EmailNotificationCenterModal: React.FC<EmailNotificationCenterModal
                     value={testEmail}
                     onChange={(e) => setTestEmail(e.target.value)}
                     required
-                    placeholder="e.g. sales-team@vassetra.com or personal email"
+                    placeholder="e.g. sales-team@vassetraa.com or personal email"
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
                   />
                   <span className="text-[11px] text-slate-400 mt-1 block">
@@ -470,7 +470,7 @@ export const EmailNotificationCenterModal: React.FC<EmailNotificationCenterModal
                     type="email"
                     value={newEmailInput}
                     onChange={(e) => setNewEmailInput(e.target.value)}
-                    placeholder="Add team member email (e.g. broker@vassetra.com)"
+                    placeholder="Add team member email (e.g. broker@vassetraa.com)"
                     className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
                   />
                   <button

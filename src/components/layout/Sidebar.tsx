@@ -156,7 +156,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
               V
             </div>
             <div>
-              <h1 className="font-bold text-base text-white tracking-tight uppercase">V ASSETRA</h1>
+              <h1 className="font-bold text-base text-white tracking-tight uppercase">V ASSETRAA</h1>
               <span className="text-[10px] text-amber-400 font-semibold tracking-tight block">Property. Intelligence. Growth.</span>
             </div>
           </div>

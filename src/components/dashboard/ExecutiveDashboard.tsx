@@ -145,7 +145,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
               <span className="text-slate-400 text-xs font-medium">Updated Real-Time</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              V Assetra Control Tower
+              V ASSETRAA Control Tower
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl leading-relaxed">
               <span className="text-amber-400 font-bold">Property. Intelligence. Growth.</span> — Managing commercial floor plates, logistics parks, retail anchors, and land developments with live deal flow and AI lead matchmaking.

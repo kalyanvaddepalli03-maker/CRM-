@@ -39,7 +39,7 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
   );
   const [clientName, setClientName] = useState('');
   const [companyLogo, setCompanyLogo] = useState('');
-  const [companyName, setCompanyName] = useState('Commercial Brokerage ERP');
+  const [companyName, setCompanyName] = useState('V ASSETRAA');
   const [gstPanNumber, setGstPanNumber] = useState('');
   
   const [proposedPrice, setProposedPrice] = useState(0);

@@ -106,7 +106,7 @@ export function exportPropertiesToCSV(properties: BaseProperty[], filterContext 
 
   const dateStr = new Date().toISOString().split('T')[0];
   const safeFilter = filterContext.replace(/[^a-zA-Z0-9]/g, '_');
-  downloadCSV(`V_Assetra_Property_Inventory_${safeFilter}_${dateStr}.csv`, headers, rows);
+  downloadCSV(`V_Assetraa_Property_Inventory_${safeFilter}_${dateStr}.csv`, headers, rows);
 }
 
 export function exportPropertiesToPDF(properties: BaseProperty[], filterContext = 'All Properties') {
@@ -138,7 +138,7 @@ export function exportPropertiesToPDF(properties: BaseProperty[], filterContext 
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(14);
   doc.setFont('helvetica', 'bold');
-  doc.text('V ASSETRA LLP', 14, 11);
+  doc.text('V ASSETRAA', 14, 11);
 
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
@@ -265,7 +265,7 @@ export function exportPropertiesToPDF(properties: BaseProperty[], filterContext 
       doc.setFontSize(7.5);
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(148, 163, 184); // slate-400
-      doc.text('CONFIDENTIAL - V ASSETRA LLP INTERNAL AUDIT & REPORTING DISCLOSURE', 14, pageHeight - 8);
+      doc.text('CONFIDENTIAL - V ASSETRAA INTERNAL AUDIT & REPORTING DISCLOSURE', 14, pageHeight - 8);
       doc.text(str, pageWidth - 14, pageHeight - 8, { align: 'right' });
       
       // Footer divider line
@@ -276,7 +276,7 @@ export function exportPropertiesToPDF(properties: BaseProperty[], filterContext 
 
   const dateStr = new Date().toISOString().split('T')[0];
   const safeFilter = filterContext.replace(/[^a-zA-Z0-9]/g, '_');
-  doc.save(`V_Assetra_Property_Inventory_Audit_${safeFilter}_${dateStr}.pdf`);
+  doc.save(`V_Assetraa_Property_Inventory_Audit_${safeFilter}_${dateStr}.pdf`);
 }
 
 /**
@@ -323,7 +323,7 @@ export function exportClientsToCSV(clients: Client[], filterContext = 'All Clien
 
   const dateStr = new Date().toISOString().split('T')[0];
   const safeFilter = filterContext.replace(/[^a-zA-Z0-9]/g, '_');
-  downloadCSV(`V_Assetra_Client_Directory_${safeFilter}_${dateStr}.csv`, headers, rows);
+  downloadCSV(`V_Assetraa_Client_Directory_${safeFilter}_${dateStr}.csv`, headers, rows);
 }
 
 export function exportClientsToPDF(clients: Client[], filterContext = 'All Stakeholders') {
@@ -352,7 +352,7 @@ export function exportClientsToPDF(clients: Client[], filterContext = 'All Stake
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(14);
   doc.setFont('helvetica', 'bold');
-  doc.text('V ASSETRA LLP', 14, 11);
+  doc.text('V ASSETRAA', 14, 11);
 
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
@@ -463,7 +463,7 @@ export function exportClientsToPDF(clients: Client[], filterContext = 'All Stake
       doc.setFontSize(7.5);
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(148, 163, 184);
-      doc.text('CONFIDENTIAL - V ASSETRA LLP CLIENT RELATIONSHIP MANAGEMENT DISCLOSURE', 14, pageHeight - 8);
+      doc.text('CONFIDENTIAL - V ASSETRAA CLIENT RELATIONSHIP MANAGEMENT DISCLOSURE', 14, pageHeight - 8);
       doc.text(str, pageWidth - 14, pageHeight - 8, { align: 'right' });
       
       doc.setDrawColor(226, 232, 240);
@@ -473,7 +473,7 @@ export function exportClientsToPDF(clients: Client[], filterContext = 'All Stake
 
   const dateStr = new Date().toISOString().split('T')[0];
   const safeFilter = filterContext.replace(/[^a-zA-Z0-9]/g, '_');
-  doc.save(`V_Assetra_Clients_Directory_Audit_${safeFilter}_${dateStr}.pdf`);
+  doc.save(`V_Assetraa_Clients_Directory_Audit_${safeFilter}_${dateStr}.pdf`);
 }
 
 /**
@@ -561,7 +561,7 @@ export function exportLeadsToCSV(
 
   const dateStr = new Date().toISOString().split('T')[0];
   const safeFilter = filterContext.replace(/[^a-zA-Z0-9]/g, '_');
-  downloadCSV(`V_Assetra_Leads_Pipeline_${safeFilter}_${dateStr}.csv`, headers, rows);
+  downloadCSV(`V_Assetraa_Leads_Pipeline_${safeFilter}_${dateStr}.csv`, headers, rows);
 }
 
 export function exportLeadsToPDF(
@@ -603,7 +603,7 @@ export function exportLeadsToPDF(
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(14);
   doc.setFont('helvetica', 'bold');
-  doc.text('V ASSETRA LLP', 14, 11);
+  doc.text('V ASSETRAA', 14, 11);
 
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
@@ -757,7 +757,7 @@ export function exportLeadsToPDF(
       doc.setFontSize(7.5);
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(148, 163, 184);
-      doc.text('CONFIDENTIAL - V ASSETRA LLP ENTERPRISE SALES PIPELINE AUDIT REPORT', 14, pageHeight - 8);
+      doc.text('CONFIDENTIAL - V ASSETRAA ENTERPRISE SALES PIPELINE AUDIT REPORT', 14, pageHeight - 8);
       doc.text(str, pageWidth - 14, pageHeight - 8, { align: 'right' });
       
       doc.setDrawColor(226, 232, 240);
@@ -767,5 +767,5 @@ export function exportLeadsToPDF(
 
   const dateStr = new Date().toISOString().split('T')[0];
   const safeFilter = filterContext.replace(/[^a-zA-Z0-9]/g, '_');
-  doc.save(`V_Assetra_Leads_Pipeline_Audit_${safeFilter}_${dateStr}.pdf`);
+  doc.save(`V_Assetraa_Leads_Pipeline_Audit_${safeFilter}_${dateStr}.pdf`);
 }
