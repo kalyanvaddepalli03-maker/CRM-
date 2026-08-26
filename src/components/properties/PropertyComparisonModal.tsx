@@ -17,12 +17,13 @@ export const PropertyComparisonModal: React.FC<PropertyComparisonModalProps> = (
 }) => {
   if (!isOpen) return null;
 
-  const symbol = currency === 'INR' ? '₹' : currency === 'EUR' ? '€' : '$';
+  const symbol = '₹';
 
   const formatPrice = (prop: BaseProperty) => {
-    if (prop.priceUnit === 'sqft') return `${symbol}${prop.price}/sqft`;
-    if (prop.price >= 1000000) return `${symbol}${(prop.price / 1000000).toFixed(2)}M`;
-    return `${symbol}${prop.price.toLocaleString()}`;
+    if (prop.priceUnit === 'sqft') return `₹${prop.price.toLocaleString('en-IN')}/sqft`;
+    if (prop.price >= 10000000) return `₹${(prop.price / 10000000).toFixed(2)} Cr`;
+    if (prop.price >= 100000) return `₹${(prop.price / 100000).toFixed(2)} Lakh`;
+    return `₹${prop.price.toLocaleString('en-IN')}`;
   };
 
   const handlePrint = () => {
@@ -94,7 +95,7 @@ export const PropertyComparisonModal: React.FC<PropertyComparisonModalProps> = (
                     <th key={prop.id} className="p-3 bg-slate-50 border border-slate-200 min-w-[200px] align-top">
                       <div className="space-y-2">
                         <img
-                          src={prop.images[0] || 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=400&q=80'}
+                          src={prop.images?.[0] || 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=400&q=80'}
                           alt={prop.title}
                           className="w-full h-28 object-cover rounded-xl border border-slate-200 shadow-sm"
                         />
@@ -138,14 +139,62 @@ export const PropertyComparisonModal: React.FC<PropertyComparisonModalProps> = (
                 {/* Area Specs */}
                 <tr>
                   <td className="p-3 font-bold bg-slate-50 border border-slate-200 text-slate-800">
-                    Carpet / Built-up Area
+                    Area Specifications
                   </td>
                   {selectedProperties.map(p => (
                     <td key={p.id} className="p-3 border border-slate-200 font-bold text-slate-900">
-                      {p.carpetAreaSqFt.toLocaleString()} sqft
-                      <span className="block text-[10px] text-slate-500 font-normal">
-                        Built-up: {p.builtUpAreaSqFt.toLocaleString()} sqft
-                      </span>
+                      {p.type === 'Commercial' ? (
+                        <div>
+                          <div className="text-blue-900 font-extrabold">
+                            {((p.superBuiltUpOfferedBuildingSqFt || p.commercialDetails?.superBuiltUpOfferedBuildingSqFt || p.superBuiltUpAreaSqFt || p.carpetAreaSqFt) || 0).toLocaleString()} sqft
+                          </div>
+                          <span className="block text-[10px] text-blue-600 font-semibold mt-0.5">
+                            Super Built Up Offered
+                          </span>
+                        </div>
+                      ) : (
+                        <div>
+                          {(p.carpetAreaSqFt || 0).toLocaleString()} sqft
+                          <span className="block text-[10px] text-slate-500 font-normal">
+                            Built-up: {(p.builtUpAreaSqFt || 0).toLocaleString()} sqft
+                          </span>
+                        </div>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+
+                {/* Commercial Specs Rows */}
+                <tr>
+                  <td className="p-3 font-bold bg-sky-50 border border-slate-200 text-sky-900">
+                    Floor Plate Size
+                  </td>
+                  {selectedProperties.map(p => (
+                    <td key={p.id} className="p-3 border border-slate-200 text-slate-900 font-bold">
+                      {(p.floorPlateSizeSqFt || p.commercialDetails?.floorPlateSizeSqFt) ? `${(p.floorPlateSizeSqFt || p.commercialDetails?.floorPlateSizeSqFt)?.toLocaleString()} sqft` : 'N/A'}
+                    </td>
+                  ))}
+                </tr>
+
+                <tr>
+                  <td className="p-3 font-bold bg-sky-50 border border-slate-200 text-sky-900">
+                    Floors Offered & Basements
+                  </td>
+                  {selectedProperties.map(p => (
+                    <td key={p.id} className="p-3 border border-slate-200 text-slate-800">
+                      <div className="font-bold">{p.floorsOffered || p.commercialDetails?.floorsOffered || 'N/A'}</div>
+                      <div className="text-[10px] text-slate-500">{p.basementsAndFloors || p.commercialDetails?.basementsAndFloors || ''}</div>
+                    </td>
+                  ))}
+                </tr>
+
+                <tr>
+                  <td className="p-3 font-bold bg-sky-50 border border-slate-200 text-sky-900">
+                    Date of Availability
+                  </td>
+                  {selectedProperties.map(p => (
+                    <td key={p.id} className="p-3 border border-slate-200 font-bold text-emerald-700">
+                      {p.dateOfAvailability || p.commercialDetails?.dateOfAvailability || p.availability || 'Immediate'}
                     </td>
                   ))}
                 </tr>

@@ -8,7 +8,7 @@ import {
   Users, 
   Target, 
   Kanban, 
-  DollarSign, 
+  IndianRupee, 
   TrendingUp, 
   CalendarCheck, 
   Plus, 
@@ -116,23 +116,13 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
   const totalRevenueNumber = deals.reduce((sum, d) => sum + d.value, 0);
 
   const formatCurrency = (val: number) => {
-    const symbol = currency === 'INR' ? '₹' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : currency === 'AED' ? 'AED ' : '$';
-    if (currency === 'INR') {
-      if (val >= 10000000) {
-        return `₹${(val / 10000000).toFixed(2)} Cr`;
-      }
-      if (val >= 100000) {
-        return `₹${(val / 100000).toFixed(2)} Lakh`;
-      }
-      return `₹${val.toLocaleString('en-IN')}`;
+    if (val >= 10000000) {
+      return `₹${(val / 10000000).toFixed(2)} Cr`;
     }
-    if (val >= 1000000) {
-      return `${symbol}${(val / 1000000).toFixed(2)}M`;
+    if (val >= 100000) {
+      return `₹${(val / 100000).toFixed(2)} Lakh`;
     }
-    if (val >= 1000) {
-      return `${symbol}${(val / 1000).toFixed(0)}K`;
-    }
-    return `${symbol}${val.toLocaleString()}`;
+    return `₹${val.toLocaleString('en-IN')}`;
   };
 
   const upcomingVisits = siteVisits.filter(v => v.status === 'Scheduled').slice(0, 4);
@@ -366,7 +356,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-blue-200 uppercase tracking-wider">Pipeline Value</span>
             <div className="p-2 rounded-xl bg-blue-600/40 text-blue-300">
-              <DollarSign className="w-4 h-4" />
+              <IndianRupee className="w-4 h-4" />
             </div>
           </div>
           <div className="text-2xl font-black text-white">{formatCurrency(totalRevenueNumber)}</div>
@@ -394,7 +384,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
                 <Activity className="w-4 h-4 text-blue-600" />
                 Monthly Revenue & Transaction Velocity
               </h2>
-              <p className="text-xs text-slate-500">Commercial lease deal flow ({currency === 'INR' ? '₹ Cr' : '$M'}) and total lease signoffs</p>
+              <p className="text-xs text-slate-500">Commercial lease deal flow (₹ Cr) and total lease signoffs</p>
             </div>
             <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-semibold text-xs">2026 YTD</span>
           </div>
@@ -415,7 +405,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
                   contentStyle={{ backgroundColor: '#0F172A', borderRadius: '12px', borderColor: '#334155', color: '#fff', fontSize: '12px' }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Area type="monotone" dataKey="revenue" name={currency === 'INR' ? "Revenue (₹ Cr)" : "Revenue ($M)"} stroke="#2563EB" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
+                <Area type="monotone" dataKey="revenue" name="Revenue (₹ Cr)" stroke="#2563EB" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
                 <Area type="monotone" dataKey="leases" name="Lease Contracts" stroke="#16A34A" strokeWidth={2} fillOpacity={0.1} fill="#16A34A" />
               </AreaChart>
             </ResponsiveContainer>
@@ -516,26 +506,34 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
               </button>
             </div>
 
-            <div className="space-y-3">
-              {upcomingVisits.map((visit) => (
-                <div key={visit.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 hover:border-indigo-300 transition flex items-center justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <div className="p-2.5 rounded-xl bg-indigo-100 text-indigo-700 font-bold text-xs flex flex-col items-center min-w-[50px]">
-                      <span className="text-[10px] uppercase font-bold tracking-wider">{visit.date.split('-')[1]}</span>
-                      <span className="text-base leading-none">{visit.date.split('-')[2]}</span>
+            {upcomingVisits.length > 0 ? (
+              <div className="space-y-3">
+                {upcomingVisits.map((visit) => (
+                  <div key={visit.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 hover:border-indigo-300 transition flex items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="p-2.5 rounded-xl bg-indigo-100 text-indigo-700 font-bold text-xs flex flex-col items-center min-w-[50px]">
+                        <span className="text-[10px] uppercase font-bold tracking-wider">{visit.date.split('-')[1]}</span>
+                        <span className="text-base leading-none">{visit.date.split('-')[2]}</span>
+                      </div>
+                      <div>
+                        <h3 className="text-xs font-bold text-slate-900 line-clamp-1">{visit.propertyTitle}</h3>
+                        <p className="text-[11px] text-slate-600 font-medium">{visit.clientName} ({visit.time})</p>
+                        <p className="text-[10px] text-slate-400 mt-0.5">Assigned Agent: {visit.agentName}</p>
+                      </div>
                     </div>
-                    <div>
-                      <h3 className="text-xs font-bold text-slate-900 line-clamp-1">{visit.propertyTitle}</h3>
-                      <p className="text-[11px] text-slate-600 font-medium">{visit.clientName} ({visit.time})</p>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Assigned Agent: {visit.agentName}</p>
-                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold whitespace-nowrap">
+                      {visit.status}
+                    </span>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold whitespace-nowrap">
-                    {visit.status}
-                  </span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="py-8 text-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200 text-slate-400 text-xs">
+                <CalendarCheck className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                <p className="font-semibold text-slate-600">No Upcoming Tours Scheduled</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">Schedule property walkthroughs from the Site Visits tab.</p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -582,7 +580,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
                       </span>
                     </div>
                     <div className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-slate-900/90 text-amber-400 font-extrabold text-xs">
-                      {prop.priceUnit === 'sqft' ? `${currency === 'INR' ? '₹' : '$'}${prop.price}/sqft` : formatCurrency(prop.price)}
+                      {prop.priceUnit === 'sqft' ? `₹${prop.price}/sqft` : formatCurrency(prop.price)}
                     </div>
                   </div>
 
@@ -595,7 +593,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
                   </p>
 
                   <div className="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[10px] text-slate-500 font-medium">
-                    <span>Area: {prop.carpetAreaSqFt.toLocaleString()} sqft</span>
+                    <span>Area: {(prop.carpetAreaSqFt || 0).toLocaleString()} sqft</span>
                     <span className="text-emerald-600 font-bold">{prop.status}</span>
                   </div>
                 </div>
@@ -611,7 +609,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
                 Your enterprise inventory is currently clean and ready for real property listings.
               </p>
               <button
-                onClick={() => onOpenQuickAction('property')}
+                onClick={() => onOpenQuickAction('add-property')}
                 className="mt-4 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-md shadow-blue-600/20 transition active:scale-95"
               >
                 <Plus className="w-4 h-4" /> Add First Property

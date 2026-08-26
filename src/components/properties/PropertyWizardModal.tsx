@@ -24,7 +24,18 @@ import {
   UploadCloud,
   Camera,
   Star,
-  FileUp
+  FileUp,
+  TrendingUp,
+  UserCheck,
+  ChevronDown,
+  ChevronUp,
+  Zap,
+  Flame,
+  ShieldCheck,
+  Truck,
+  Ruler,
+  Video,
+  Compass
 } from 'lucide-react';
 import { BaseProperty, PropertyType, PropertyPurpose, PropertyStatus } from '../../types';
 import { generateAIDescription } from '../../services/aiService';
@@ -48,6 +59,13 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
 
   const [currentStep, setCurrentStep] = useState(1);
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
+  const [warehouseSectionsOpen, setWarehouseSectionsOpen] = useState({
+    project: true,
+    commercial: true,
+    additional: true,
+    media: true,
+    highlights: true
+  });
 
   // File Upload Refs & Helpers
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -128,8 +146,8 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
     }
   };
 
-  // Form State
-  const [formData, setFormData] = useState<Partial<BaseProperty>>({
+  // Initial Form States without pre-filled default mock data
+  const initialFormData: Partial<BaseProperty> = {
     code: '',
     title: '',
     type: 'Commercial',
@@ -138,153 +156,361 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
     developer: '',
     owner: '',
     ownerContact: '',
+    ownerName: '',
+    ownerPhone: '',
+    ownerAltPhone: '',
+    ownerEmail: '',
+    ownerCompany: '',
+    ownerNotes: '',
     price: 0,
     priceUnit: 'sqft',
-    currency: currency as any || 'USD',
+    currency: (currency as any) || 'INR',
     address: '',
     city: '',
     state: '',
     pincode: '',
-    country: 'USA',
-    latitude: 37.7749,
-    longitude: -122.4194,
+    country: '',
+    latitude: 0,
+    longitude: 0,
     landmark: '',
     googleMapLocation: '',
     googleMapsUrl: '',
-    carpetAreaSqFt: 10000,
-    builtUpAreaSqFt: 12000,
-    superBuiltUpAreaSqFt: 14000,
-    images: ['https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80'],
+    carpetAreaSqFt: 0,
+    builtUpAreaSqFt: 0,
+    superBuiltUpAreaSqFt: 0,
+    superBuiltUpOfferedBuildingSqFt: 0,
+    basementsAndFloors: '',
+    dateOfAvailability: '',
+    floorPlateSizeSqFt: 0,
+    floorsOffered: '',
+    images: [],
     documents: [],
     description: '',
     remarks: '',
-    createdBy: 'Sarah Jenkins (Broker)',
+    createdBy: '',
     createdAt: new Date().toISOString().split('T')[0]
-  });
+  };
 
-  // Commercial Specific
-  const [commercialForm, setCommercialForm] = useState({
-    officeGrade: 'Grade A' as any,
-    premisesType: 'Fully Furnished / Plug and Play' as string,
+  const initialCommercialForm = {
+    officeGrade: '' as any,
+    premisesType: '' as string,
     otherDetails: '',
-    floor: 12,
-    totalFloors: 30,
-    meetingRooms: 6,
-    conferenceRooms: 2,
-    cabins: 8,
-    workstations: 120,
-    reception: true,
-    serverRoom: true,
-    powerBackup: '100% DG Backup',
-    parkingSpots: 30,
-    lifts: 8,
-    cafeteria: true,
-    security24x7: true,
-    rentPerSqFt: 120,
-    maintenancePerSqFt: 15, // Maintenance Charges (INR / Sq. ft. / Month)
-    carParkingCharges: 3500, // Car Parking Charges (INR / Slot / Month)
-    rentEscalation: '15% Every 3 Years', // Rent Escalation
-    interestFreeSecurityDepositMonths: 6, // Interest Free Refundable Security Deposit
-    leaseTermYears: 5, // Lease Term (Years)
-    lockInYears: 3, // Lock-in Period (Years)
-    availability: 'Immediate Possession', // Availability
+    superBuiltUpOfferedBuildingSqFt: 0,
+    basementsAndFloors: '',
+    dateOfAvailability: '',
+    floorPlateSizeSqFt: 0,
+    floorsOffered: '',
+    floor: 0,
+    totalFloors: 0,
+    meetingRooms: 0,
+    conferenceRooms: 0,
+    cabins: 0,
+    workstations: 0,
+    reception: false,
+    serverRoom: false,
+    powerBackup: '',
+    parkingSpots: 0,
+    lifts: 0,
+    cafeteria: false,
+    security24x7: false,
+    rentPerSqFt: 0,
+    maintenancePerSqFt: 0,
+    carParkingCharges: 0,
+    rentEscalation: '',
+    interestFreeSecurityDepositMonths: 0,
+    leaseTermYears: 0,
+    lockInYears: 0,
+    availability: '',
+    gstPercent: 0,
+    escalationPercent: 0,
+    lockInMonths: 0,
+    leasePeriodMonths: 0,
+    noticePeriodMonths: 0
+  };
+
+  const initialWarehouseForm = {
+    // Existing backward compatibility fields
+    dimensionsFt: '',
+    clearHeightFt: 0,
+    floorTypeAndLoad: '',
+    dockOpeningsAndHeight: '',
+    airCirculation: '',
+    setbacksFt: '',
+    apronRoad: '',
+    powerAndBackup: '',
+    landAreaAndParking: '',
+    landConversionAndApprovals: '',
+    laborQuartersAndWashrooms: '',
+    fireInfraAndNOC: '',
+    floorCapacityTonsPerSqM: 0,
+    fm2Flooring: false,
+    dockDoors: 0,
+    dockHeightFt: 0,
+    dockLevelers: 0,
+    truckParkingSlots: 0,
+    turningRadiusFt: 0,
+    apronRoadWidthFt: 0,
+    powerCapacityKVA: 0,
+    transformerOnsite: false,
+    sprinklersInstalled: false,
+    fireNocApproved: false,
+    labourQuarters: false,
+    washroomsCount: 0,
+    officeAreaSqFt: 0,
+    mezzanineAreaSqFt: 0,
+    landAreaAcres: 0,
+    approvals: [] as string[],
+    possessionDate: '',
+
+    // SECTION 1 – PROJECT DETAILS
+    proposedAreaSqFt: 0,
+    totalAreaSqFt: 0,
+    offeredFloors: '',
+    lengthFt: 0,
+    widthFt: 0,
+    warehouseShape: '',
+    floorToCeilingHeightFt: 0,
+    floorType: '',
+    floorLoadCapacityTonPerSqM: 0,
+    fm2Fm3Flooring: 'FM2' as string,
+    dockOpenings: 0,
+    dockType: '',
+    dockLevelersCount: 0,
+    rampAccess: false,
+    airCirculationType: '',
+    naturalVentilation: false,
+    exhaustSystem: false,
+    ventilators: false,
+    setbackFrontFt: 0,
+    setbackRearFt: 0,
+    setbackLeftFt: 0,
+    setbackRightFt: 0,
+    truckTurningRadiusFt: 0,
+    transformerCapacity: '',
+    dgBackup: '',
+    electricalLoad: '',
+    waterSupply: '',
+    drainage: false,
+    parkingAreaSqFt: 0,
+    carParkingSlots: 0,
+    twoWheelerParkingSlots: 0,
+    landConversionStatus: '',
+    industrialApproval: false,
+    factoryLicense: false,
+    pollutionClearance: false,
+    securityRoom: false,
+    driverRestArea: false,
+    cafeteria: false,
+
+    // Fire Safety
+    fireHydrantSystem: false,
+    fireSprinklers: false,
+    smokeDetectors: false,
+    fireAlarm: false,
+    fireExit: false,
+    fireWaterTank: false,
+    emergencyExit: false,
+    lightningProtection: false,
+
+    // SECTION 2 – COMMERCIAL DETAILS
+    expectedRentPerSqFt: 0,
+    advanceRentPerMonth: 0,
+    quotedRent: 0,
+    negotiatedRent: 0,
+    refundableSecurityDeposit: 0,
+    securityDepositMonths: 0,
     gstPercent: 18,
-    escalationPercent: 5,
-    lockInMonths: 36,
-    leasePeriodMonths: 60,
-    noticePeriodMonths: 6
-  });
+    propertyTax: 0,
+    maintenanceChargesPerSqFt: 0,
+    camChargesPerSqFt: 0,
+    lockInPeriodYears: 0,
+    leasePeriodYears: 0,
+    noticePeriodMonths: 0,
+    rentEscalationPercent: 0,
+    escalationFrequency: '',
+    fitOutPeriodDays: 0,
+    rentFreePeriodDays: 0,
+    stampDutyAmount: 0,
+    registrationCharges: 0,
+    brokeragePercent: 0,
+    paymentTerms: '',
+    availableFrom: '',
 
-  // Warehouse Specific
-  const [warehouseForm, setWarehouseForm] = useState({
-    dimensionsFt: '250 x 300 Ft',
-    clearHeightFt: 36,
-    floorTypeAndLoad: 'FM2 Laser Screed Floor (8 Tons / SqM Load)',
-    dockOpeningsAndHeight: '10 Dock Openings (Height: 4 Ft) with Hydraulic Levelers',
-    airCirculation: 'Ridge Ventilators & Louvre Vents (6 Air Changes per hour)',
-    setbacksFt: 'Front: 50 Ft, Side: 30 Ft, Rear: 30 Ft',
-    apronRoad: '60 Ft Heavy-Duty Concrete Apron Road with 90 Ft Turning Radius',
-    powerAndBackup: '1000 KVA Transformer with 100% DG Power Backup',
-    landAreaAndParking: '5.0 Acres Total Land | 20 Truck Bays & 40 Car Slots',
-    landConversionAndApprovals: 'Industrial CLU Converted, Zoning NOC & PCB Approved',
-    laborQuartersAndWashrooms: 'Onsite Labor Quarters (Capacity 50) & 6 Washroom Blocks',
-    fireInfraAndNOC: 'ESFR Sprinkler System, Hydrant Network, State Fire NOC Approved',
-    floorCapacityTonsPerSqM: 8,
-    fm2Flooring: true,
-    dockDoors: 10,
-    dockHeightFt: 4,
-    dockLevelers: 8,
-    truckParkingSlots: 20,
-    turningRadiusFt: 90,
-    apronRoadWidthFt: 60,
-    powerCapacityKVA: 1000,
-    transformerOnsite: true,
-    sprinklersInstalled: true,
-    fireNocApproved: true,
-    labourQuarters: true,
-    washroomsCount: 6,
-    officeAreaSqFt: 3000,
-    mezzanineAreaSqFt: 8000,
-    landAreaAcres: 5.0,
-    approvals: ['Zoning Approved', 'Fire NOC', 'Industrial CLU'],
-    possessionDate: 'Immediate'
-  });
+    // SECTION 3 – ADDITIONAL DETAILS
+    warehouseGrade: 'Grade A' as string,
+    warehouseStatus: 'Ready to Occupy' as string,
+    yearBuilt: 0,
+    lastRenovatedYear: 0,
+    suitableIndustries: [] as string[],
 
-  // Retail Specific
-  const [retailForm, setRetailForm] = useState({
-    shopNumber: 'G-08',
-    mallOrComplexName: 'Grand Central Plaza',
-    floor: 'Ground Floor',
-    frontageFt: 45,
-    visibilityRating: 'High' as any,
-    cornerUnit: true,
-    anchorStoresNearby: ['Zara', 'Apple', 'Starbucks'],
-    foodCourtProximity: true,
-    escalatorAccess: true,
-    liftsAccess: true,
-    parkingAvailable: true,
-    camChargesPerSqFt: 25,
-    maintenanceMonthly: 5000,
-    expectedFootfallDaily: 25000
-  });
+    // SECTION 4 – MEDIA
+    droneImages: [] as string[],
+    virtualTour360Url: '',
+    videoUrl: '',
+    floorPlanUrl: '',
+    sitePlanUrl: '',
+    approvalDocsUrl: '',
+    fireNocDocUrl: '',
+    brochurePdfUrl: '',
 
-  // Land Specific
-  const [landForm, setLandForm] = useState({
-    surveyNumber: '102/3B',
-    roadWidthFt: 80,
-    frontageFt: 200,
-    depthFt: 400,
-    dimensionsFt: '200 x 400',
-    zone: 'Commercial Zone' as any,
-    fsiRatio: 3.0,
-    groundCoveragePercent: 50,
-    approvalsList: ['Clear Title', 'Non-Agricultural NOC'],
-    electricityConnection: true,
-    waterConnection: true,
-    drainageSystem: true
-  });
+    // SECTION 5 – PROPERTY HIGHLIGHTS
+    highlights: [] as string[]
+  };
 
-  // Residential Specific
-  const [residentialForm, setResidentialForm] = useState({
-    subType: 'Apartment' as string,
-    floors: 'G+1 Floors' as string,
-    totalFloors: 25 as number | string,
-    facing: 'East' as string,
-    bedrooms: '3 BHK' as string,
-    bathrooms: 3,
-    balconies: 2,
-    propertyTypeOption: 'Villa' as string,
-    ageOfConstruction: '0-1 Years (Brand New)' as string,
-    approvedBy: 'GHMC / Municipal Corporation' as string,
-    layoutApprovedBy: 'HMDA Approved Layout' as string,
-    possession: '' as string,
-    water: '24/7 Borewell & Municipal Water' as string,
-    gatedCommunity: 'Gated Community' as string,
-    furnishing: 'Semi Furnished' as string,
-    reraRegNumber: 'P02400001234',
-    builderName: 'Prestige Group',
+  const initialRetailForm = {
+    shopNumber: '',
+    mallOrComplexName: '',
+    floor: '',
+    frontageFt: 0,
+    visibilityRating: '' as any,
+    cornerUnit: false,
+    anchorStoresNearby: [] as string[],
+    foodCourtProximity: false,
+    escalatorAccess: false,
+    liftsAccess: false,
+    parkingAvailable: false,
+    camChargesPerSqFt: 0,
+    maintenanceMonthly: 0,
+    expectedFootfallDaily: 0
+  };
+
+  const initialResidentialForm = {
+    subType: '',
+    floors: '',
+    totalFloors: 0 as number | string,
+    facing: '',
+    bedrooms: '',
+    bathrooms: 0,
+    balconies: 0,
+    propertyTypeOption: '',
+    ageOfConstruction: '',
+    approvedBy: '',
+    layoutApprovedBy: '',
+    possession: '',
+    water: '',
+    gatedCommunity: '',
+    furnishing: '',
+    reraRegNumber: '',
+    builderName: '',
     otherDetails: ''
-  });
+  };
+
+  // Form State
+  const [formData, setFormData] = useState<Partial<BaseProperty>>(initialFormData);
+  const [commercialForm, setCommercialForm] = useState(initialCommercialForm);
+  const [warehouseForm, setWarehouseForm] = useState(initialWarehouseForm);
+  const [retailForm, setRetailForm] = useState(initialRetailForm);
+
+  // Land Specific Initial State
+  const initialLandForm = {
+    proposedAcres: 0,
+    availableAcres: 0,
+    zone: '',
+    landType: 'Commercial Land',
+    listingType: 'Sale',
+    isFeatured: false,
+    district: '',
+    areaLocality: '',
+    village: '',
+    mandal: '',
+    surveyNumber: '',
+    subdivisionNumber: '',
+    latitude: 0,
+    longitude: 0,
+    googleMapLocation: '',
+    landmark: '',
+    pincode: '',
+    areaUnit: 'Acres' as any,
+    totalArea: 0,
+    dimensionsFt: '',
+    frontageFt: 0,
+    depthFt: 0,
+    roadWidthFt: 0,
+    facing: '',
+    cornerPlot: false,
+    roadFrontagesCount: 0,
+    boundaryWall: false,
+    fencing: false,
+    levelledLand: false,
+    borewell: false,
+    electricity: false,
+    electricityConnection: false,
+    waterConnection: false,
+    drainageSystem: false,
+    streetLights: false,
+    compoundWall: false,
+    gate: false,
+    trees: false,
+    rockArea: false,
+    soilType: '',
+    floodZone: false,
+    topography: '',
+    titleClear: false,
+    patta: false,
+    khata: false,
+    ror: false,
+    mutation: false,
+    saleDeed: false,
+    motherDeed: false,
+    linkDocuments: false,
+    taxPaid: false,
+    encumbranceCertificate: false,
+    litigation: false,
+    courtCase: false,
+    dtcpApproval: false,
+    hmdaApproval: false,
+    reraApproval: false,
+    municipalityApproval: false,
+    gramPanchayatApproval: false,
+    environmentalClearance: false,
+    fireNoc: false,
+    landConversion: false,
+    nalaConversion: false,
+    approvalsList: [] as string[],
+    developmentPotentialTypes: [] as string[],
+    currentZoning: '',
+    futureZoning: '',
+    fsiRatio: 0,
+    far: 0,
+    groundCoveragePercent: 0,
+    maximumFloors: 0,
+    expectedPrice: 0,
+    quotedPrice: 0,
+    negotiatedPrice: 0,
+    pricePerSqYard: 0,
+    pricePerAcre: 0,
+    leaseRentalMonthly: 0,
+    brokeragePercent: 0,
+    registrationCharges: 0,
+    gstPercent: 0,
+    advanceAmount: 0,
+    securityDepositAmount: 0,
+    possessionDate: '',
+    ownerName: '',
+    ownerPhone: '',
+    ownerAltPhone: '',
+    ownerEmail: '',
+    ownerCompany: '',
+    ownerNotes: '',
+    nearbyHighway: '',
+    nearbyAirport: '',
+    nearbyMetro: '',
+    nearbyRailwayStation: '',
+    nearbySchools: '',
+    nearbyHospitals: '',
+    nearbyShoppingMall: '',
+    nearbyBanks: '',
+    nearbyPetrolPump: '',
+    nearbyIndustrialPark: '',
+    nearbyItPark: '',
+    nearbyRestaurants: '',
+    nearbyBusStop: '',
+    highlights: [] as string[],
+    otherDetails: ''
+  };
+
+  const [landForm, setLandForm] = useState(initialLandForm);
+  const [residentialForm, setResidentialForm] = useState(initialResidentialForm);
 
   useEffect(() => {
     if (isOpen) {
@@ -298,122 +524,98 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
           purpose: propertyToEdit.purpose,
           status: propertyToEdit.status,
           developer: propertyToEdit.developer || '',
-          owner: propertyToEdit.owner || '',
-          ownerContact: propertyToEdit.ownerContact || '',
+          owner: propertyToEdit.owner || propertyToEdit.ownerName || propertyToEdit.landDetails?.ownerName || '',
+          ownerContact: propertyToEdit.ownerContact || propertyToEdit.ownerPhone || propertyToEdit.landDetails?.ownerPhone || '',
+          ownerName: propertyToEdit.ownerName || propertyToEdit.owner || propertyToEdit.landDetails?.ownerName || '',
+          ownerPhone: propertyToEdit.ownerPhone || propertyToEdit.ownerContact || propertyToEdit.landDetails?.ownerPhone || '',
+          ownerAltPhone: propertyToEdit.ownerAltPhone || propertyToEdit.landDetails?.ownerAltPhone || '',
+          ownerEmail: propertyToEdit.ownerEmail || propertyToEdit.landDetails?.ownerEmail || '',
+          ownerCompany: propertyToEdit.ownerCompany || propertyToEdit.landDetails?.ownerCompany || '',
+          ownerNotes: propertyToEdit.ownerNotes || propertyToEdit.landDetails?.ownerNotes || '',
           price: propertyToEdit.price,
           priceUnit: propertyToEdit.priceUnit,
-          currency: propertyToEdit.currency || (currency as any) || 'USD',
+          currency: propertyToEdit.currency || (currency as any) || 'INR',
           address: propertyToEdit.address,
           city: propertyToEdit.city,
           state: propertyToEdit.state,
           pincode: propertyToEdit.pincode,
-          country: propertyToEdit.country || 'USA',
-          latitude: propertyToEdit.latitude || 37.7749,
-          longitude: propertyToEdit.longitude || -122.4194,
+          country: propertyToEdit.country || '',
+          latitude: propertyToEdit.latitude || 0,
+          longitude: propertyToEdit.longitude || 0,
           landmark: propertyToEdit.landmark || '',
           googleMapLocation: propertyToEdit.googleMapLocation || propertyToEdit.googleMapsUrl || '',
           googleMapsUrl: propertyToEdit.googleMapsUrl || propertyToEdit.googleMapLocation || '',
-          carpetAreaSqFt: propertyToEdit.carpetAreaSqFt,
-          builtUpAreaSqFt: propertyToEdit.builtUpAreaSqFt,
-          superBuiltUpAreaSqFt: propertyToEdit.superBuiltUpAreaSqFt,
-          images: propertyToEdit.images && propertyToEdit.images.length > 0 ? propertyToEdit.images : ['https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80'],
+          carpetAreaSqFt: propertyToEdit.carpetAreaSqFt || 0,
+          builtUpAreaSqFt: propertyToEdit.builtUpAreaSqFt || 0,
+          superBuiltUpAreaSqFt: propertyToEdit.superBuiltUpAreaSqFt || 0,
+          superBuiltUpOfferedBuildingSqFt: propertyToEdit.superBuiltUpOfferedBuildingSqFt || propertyToEdit.commercialDetails?.superBuiltUpOfferedBuildingSqFt || 0,
+          basementsAndFloors: propertyToEdit.basementsAndFloors || propertyToEdit.commercialDetails?.basementsAndFloors || '',
+          dateOfAvailability: propertyToEdit.dateOfAvailability || propertyToEdit.commercialDetails?.dateOfAvailability || '',
+          floorPlateSizeSqFt: propertyToEdit.floorPlateSizeSqFt || propertyToEdit.commercialDetails?.floorPlateSizeSqFt || 0,
+          floorsOffered: propertyToEdit.floorsOffered || propertyToEdit.commercialDetails?.floorsOffered || '',
+          images: propertyToEdit.images || [],
           documents: propertyToEdit.documents || [],
           description: propertyToEdit.description || '',
           remarks: propertyToEdit.remarks || '',
-          createdBy: propertyToEdit.createdBy || 'Sarah Jenkins (Broker)',
+          createdBy: propertyToEdit.createdBy || '',
           createdAt: propertyToEdit.createdAt || new Date().toISOString().split('T')[0]
         });
 
         if (propertyToEdit.commercialDetails) {
-          setCommercialForm(prev => ({
-            ...prev,
+          setCommercialForm({
+            ...initialCommercialForm,
             ...propertyToEdit.commercialDetails,
-            maintenancePerSqFt: propertyToEdit.maintenancePerSqFt || propertyToEdit.commercialDetails?.maintenancePerSqFt || 15,
-            carParkingCharges: propertyToEdit.carParkingCharges || propertyToEdit.commercialDetails?.carParkingCharges || 3500,
-            rentEscalation: propertyToEdit.rentEscalation || propertyToEdit.commercialDetails?.rentEscalation || '15% Every 3 Years',
-            interestFreeSecurityDepositMonths: propertyToEdit.interestFreeSecurityDepositMonths || propertyToEdit.commercialDetails?.interestFreeSecurityDepositMonths || 6,
-            leaseTermYears: propertyToEdit.leaseTermYears || (propertyToEdit.commercialDetails?.leasePeriodMonths ? Math.round(propertyToEdit.commercialDetails.leasePeriodMonths / 12) : 5),
-            lockInYears: propertyToEdit.lockInYears || (propertyToEdit.commercialDetails?.lockInMonths ? Math.round(propertyToEdit.commercialDetails.lockInMonths / 12) : 3),
-            availability: propertyToEdit.availability || propertyToEdit.commercialDetails?.availability || 'Immediate Possession'
-          }));
+            maintenancePerSqFt: propertyToEdit.maintenancePerSqFt ?? propertyToEdit.commercialDetails?.maintenancePerSqFt ?? 0,
+            carParkingCharges: propertyToEdit.carParkingCharges ?? propertyToEdit.commercialDetails?.carParkingCharges ?? 0,
+            rentEscalation: propertyToEdit.rentEscalation ?? propertyToEdit.commercialDetails?.rentEscalation ?? '',
+            interestFreeSecurityDepositMonths: propertyToEdit.interestFreeSecurityDepositMonths ?? propertyToEdit.commercialDetails?.interestFreeSecurityDepositMonths ?? 0,
+            leaseTermYears: propertyToEdit.leaseTermYears ?? (propertyToEdit.commercialDetails?.leasePeriodMonths ? Math.round(propertyToEdit.commercialDetails.leasePeriodMonths / 12) : 0),
+            lockInYears: propertyToEdit.lockInYears ?? (propertyToEdit.commercialDetails?.lockInMonths ? Math.round(propertyToEdit.commercialDetails.lockInMonths / 12) : 0),
+            availability: propertyToEdit.availability ?? propertyToEdit.commercialDetails?.availability ?? ''
+          });
+        } else {
+          setCommercialForm(initialCommercialForm);
         }
 
         if (propertyToEdit.warehouseDetails) {
-          setWarehouseForm(prev => ({
-            ...prev,
-            ...propertyToEdit.warehouseDetails,
-            dimensionsFt: propertyToEdit.warehouseDetails?.dimensionsFt || '250 x 300 Ft',
-            clearHeightFt: propertyToEdit.warehouseDetails?.clearHeightFt || 36,
-            floorTypeAndLoad: propertyToEdit.warehouseDetails?.floorTypeAndLoad || 'FM2 Laser Screed Floor (8 Tons / SqM Load)',
-            dockOpeningsAndHeight: propertyToEdit.warehouseDetails?.dockOpeningsAndHeight || '10 Dock Openings (Height: 4 Ft) with Hydraulic Levelers',
-            airCirculation: propertyToEdit.warehouseDetails?.airCirculation || 'Ridge Ventilators & Louvre Vents (6 Air Changes per hour)',
-            setbacksFt: propertyToEdit.warehouseDetails?.setbacksFt || 'Front: 50 Ft, Side: 30 Ft, Rear: 30 Ft',
-            apronRoad: propertyToEdit.warehouseDetails?.apronRoad || '60 Ft Heavy-Duty Concrete Apron Road with 90 Ft Turning Radius',
-            powerAndBackup: propertyToEdit.warehouseDetails?.powerAndBackup || '1000 KVA Transformer with 100% DG Power Backup',
-            landAreaAndParking: propertyToEdit.warehouseDetails?.landAreaAndParking || '5.0 Acres Total Land | 20 Truck Bays & 40 Car Slots',
-            landConversionAndApprovals: propertyToEdit.warehouseDetails?.landConversionAndApprovals || 'Industrial CLU Converted, Zoning NOC & PCB Approved',
-            laborQuartersAndWashrooms: propertyToEdit.warehouseDetails?.laborQuartersAndWashrooms || 'Onsite Labor Quarters (Capacity 50) & 6 Washroom Blocks',
-            fireInfraAndNOC: propertyToEdit.warehouseDetails?.fireInfraAndNOC || 'ESFR Sprinkler System, Hydrant Network, State Fire NOC Approved'
-          }));
+          setWarehouseForm({
+            ...initialWarehouseForm,
+            ...propertyToEdit.warehouseDetails
+          });
+        } else {
+          setWarehouseForm(initialWarehouseForm);
         }
 
         if (propertyToEdit.retailDetails) {
-          setRetailForm(prev => ({ ...prev, ...propertyToEdit.retailDetails }));
+          setRetailForm({ ...initialRetailForm, ...propertyToEdit.retailDetails });
+        } else {
+          setRetailForm(initialRetailForm);
         }
 
         if (propertyToEdit.landDetails) {
-          setLandForm(prev => ({ ...prev, ...propertyToEdit.landDetails }));
+          setLandForm({
+            ...initialLandForm,
+            ...propertyToEdit.landDetails
+          });
+        } else {
+          setLandForm(initialLandForm);
         }
 
         if (propertyToEdit.residentialDetails) {
-          setResidentialForm(prev => ({
-            ...prev,
-            ...propertyToEdit.residentialDetails,
-            subType: propertyToEdit.residentialDetails.subType || 'Apartment',
-            floors: propertyToEdit.residentialDetails.floors || (propertyToEdit.residentialDetails.floorNumber ? `${propertyToEdit.residentialDetails.floorNumber} Floor` : 'G+1 Floors'),
-            facing: propertyToEdit.residentialDetails.facing || 'East',
-            bedrooms: String(propertyToEdit.residentialDetails.bedrooms || '3 BHK').includes('BHK') ? String(propertyToEdit.residentialDetails.bedrooms) : `${propertyToEdit.residentialDetails.bedrooms} BHK`,
-            ageOfConstruction: propertyToEdit.residentialDetails.ageOfConstruction || '0-1 Years (Brand New)',
-            approvedBy: propertyToEdit.residentialDetails.approvedBy || 'GHMC / Municipal Corporation',
-            layoutApprovedBy: propertyToEdit.residentialDetails.layoutApprovedBy || 'HMDA Approved Layout',
-            possession: propertyToEdit.residentialDetails.possession || '',
-            water: propertyToEdit.residentialDetails.water || '24/7 Borewell & Municipal Water',
-            gatedCommunity: propertyToEdit.residentialDetails.gatedCommunity || 'Gated Community'
-          }));
+          setResidentialForm({
+            ...initialResidentialForm,
+            ...propertyToEdit.residentialDetails
+          });
+        } else {
+          setResidentialForm(initialResidentialForm);
         }
       } else {
-        setFormData({
-          code: '',
-          title: '',
-          type: 'Commercial',
-          purpose: 'Lease',
-          status: 'Available',
-          developer: '',
-          owner: '',
-          ownerContact: '',
-          price: 0,
-          priceUnit: 'sqft',
-          currency: currency as any || 'USD',
-          address: '',
-          city: '',
-          state: '',
-          pincode: '',
-          country: 'USA',
-          latitude: 37.7749,
-          longitude: -122.4194,
-          landmark: '',
-          googleMapLocation: '',
-          googleMapsUrl: '',
-          carpetAreaSqFt: 10000,
-          builtUpAreaSqFt: 12000,
-          superBuiltUpAreaSqFt: 14000,
-          images: ['https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80'],
-          documents: [],
-          description: '',
-          remarks: '',
-          createdBy: 'Sarah Jenkins (Broker)',
-          createdAt: new Date().toISOString().split('T')[0]
-        });
+        setFormData(initialFormData);
+        setCommercialForm(initialCommercialForm);
+        setWarehouseForm(initialWarehouseForm);
+        setRetailForm(initialRetailForm);
+        setResidentialForm(initialResidentialForm);
+        setLandForm(initialLandForm);
       }
     }
   }, [isOpen, propertyToEdit, currency]);
@@ -422,46 +624,144 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
     { num: 1, title: 'Basic Info' },
     { num: 2, title: 'Location' },
     { num: 3, title: 'Property Specs' },
-    { num: 4, title: 'Type Details' },
-    { num: 5, title: 'Financials' },
-    { num: 6, title: 'Images' },
-    { num: 7, title: 'Documents' },
-    { num: 8, title: 'Preview' },
+    { num: 4, title: 'Financials' },
+    { num: 5, title: 'Images' },
+    { num: 6, title: 'Documents' },
+    { num: 7, title: 'Preview' },
+    { num: 8, title: 'Owner Details' },
     { num: 9, title: 'Publish' }
   ];
 
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [publishSuccess, setPublishSuccess] = useState(false);
+
   const handleGenerateAIDescription = async () => {
     setIsGeneratingAI(true);
-    const aiRes = await generateAIDescription({ ...formData, commercialForm, warehouseForm, retailForm });
-    setFormData(prev => ({
-      ...prev,
-      description: aiRes.description || prev.description,
-      remarks: aiRes.remarks || prev.remarks
-    }));
-    setIsGeneratingAI(false);
+    try {
+      const aiRes = await generateAIDescription({ ...formData, commercialForm, warehouseForm, retailForm });
+      setFormData(prev => ({
+        ...prev,
+        description: aiRes.description || prev.description,
+        remarks: aiRes.remarks || prev.remarks
+      }));
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsGeneratingAI(false);
+    }
   };
 
   const handlePublish = () => {
-    const finalProp: BaseProperty = {
-      ...(formData as BaseProperty),
-      code: formData.code?.trim() || `PROP-${Math.floor(1000 + Math.random() * 9000)}`,
-      id: propertyToEdit ? propertyToEdit.id : (formData.id || `prop-${Date.now()}`),
-      maintenancePerSqFt: commercialForm.maintenancePerSqFt,
-      carParkingCharges: commercialForm.carParkingCharges,
-      rentEscalation: commercialForm.rentEscalation,
-      interestFreeSecurityDepositMonths: commercialForm.interestFreeSecurityDepositMonths,
-      leaseTermYears: commercialForm.leaseTermYears,
-      lockInYears: commercialForm.lockInYears,
-      availability: commercialForm.availability || formData.availability || 'Immediate Possession',
-      commercialDetails: formData.type === 'Commercial' ? commercialForm : undefined,
-      warehouseDetails: formData.type === 'Warehouse' ? warehouseForm : undefined,
-      retailDetails: formData.type === 'Retail' ? retailForm : undefined,
-      landDetails: formData.type === 'Land' ? landForm : undefined,
-      residentialDetails: formData.type === 'Residential' ? residentialForm : undefined
-    };
+    try {
+      setIsPublishing(true);
 
-    onSaveProperty(finalProp);
-    onClose();
+      const ownerNameVal = formData.ownerName || formData.owner || landForm.ownerName || '';
+      const ownerPhoneVal = formData.ownerPhone || formData.ownerContact || landForm.ownerPhone || '';
+      const ownerAltPhoneVal = formData.ownerAltPhone || landForm.ownerAltPhone || '';
+      const ownerEmailVal = formData.ownerEmail || landForm.ownerEmail || '';
+      const ownerCompanyVal = formData.ownerCompany || landForm.ownerCompany || '';
+      const ownerNotesVal = formData.ownerNotes || landForm.ownerNotes || '';
+
+      // Calculate derived price if not explicitly in formData
+      let resolvedPrice = Number(formData.price) || 0;
+      if (!resolvedPrice) {
+        if (formData.type === 'Warehouse') {
+          resolvedPrice = Number(warehouseForm.quotedRent) || Number(warehouseForm.expectedRentPerSqFt) || Number(warehouseForm.advanceRentPerMonth) || 0;
+        } else if (formData.type === 'Land') {
+          resolvedPrice = Number(landForm.expectedPricePerSqYd) || Number(landForm.expectedPricePerAcre) || Number(landForm.totalPrice) || 0;
+        } else if (formData.type === 'Commercial') {
+          resolvedPrice = Number(commercialForm.baseRentPerSqFt) || 0;
+        } else if (formData.type === 'Retail') {
+          resolvedPrice = Number(retailForm.rentPerMonth) || Number(retailForm.rentPerSqFt) || 0;
+        } else if (formData.type === 'Residential') {
+          resolvedPrice = Number(residentialForm.price) || Number(residentialForm.rentPerMonth) || 0;
+        }
+      }
+
+      // Calculate derived area
+      let resolvedArea = Number(formData.carpetAreaSqFt) || 0;
+      if (!resolvedArea) {
+        if (formData.type === 'Warehouse') {
+          resolvedArea = Number(warehouseForm.totalAreaSqFt) || Number(warehouseForm.coveredAreaSqFt) || Number(warehouseForm.plotAreaSqFt) || 0;
+        } else if (formData.type === 'Land') {
+          resolvedArea = Number(landForm.totalArea) || 0;
+        } else if (formData.type === 'Commercial') {
+          resolvedArea = Number(commercialForm.carpetAreaSqFt) || Number(commercialForm.superBuiltUpOfferedBuildingSqFt) || 0;
+        } else if (formData.type === 'Retail') {
+          resolvedArea = Number(retailForm.carpetAreaSqFt) || 0;
+        } else if (formData.type === 'Residential') {
+          resolvedArea = Number(residentialForm.carpetAreaSqFt) || Number(residentialForm.builtUpAreaSqFt) || 0;
+        }
+      }
+
+      const resolvedTitle = formData.title?.trim() || `${formData.type || 'Commercial'} Property in ${formData.city?.trim() || 'Hyderabad'}`;
+      const resolvedCity = formData.city?.trim() || 'Hyderabad';
+      const resolvedAddress = formData.address?.trim() || `${resolvedTitle}, ${resolvedCity}`;
+
+      const finalProp: BaseProperty = {
+        ...(formData as BaseProperty),
+        title: resolvedTitle,
+        city: resolvedCity,
+        address: resolvedAddress,
+        price: resolvedPrice,
+        carpetAreaSqFt: resolvedArea,
+        owner: ownerNameVal || 'Confidential Owner',
+        ownerContact: ownerPhoneVal,
+        ownerName: ownerNameVal,
+        ownerPhone: ownerPhoneVal,
+        ownerAltPhone: ownerAltPhoneVal,
+        ownerEmail: ownerEmailVal,
+        ownerCompany: ownerCompanyVal,
+        ownerNotes: ownerNotesVal,
+        superBuiltUpOfferedBuildingSqFt: formData.superBuiltUpOfferedBuildingSqFt || commercialForm.superBuiltUpOfferedBuildingSqFt || resolvedArea,
+        basementsAndFloors: formData.basementsAndFloors || commercialForm.basementsAndFloors,
+        dateOfAvailability: formData.dateOfAvailability || commercialForm.dateOfAvailability,
+        floorPlateSizeSqFt: formData.floorPlateSizeSqFt || commercialForm.floorPlateSizeSqFt,
+        floorsOffered: formData.floorsOffered || commercialForm.floorsOffered,
+        code: formData.code?.trim() || (propertyToEdit ? propertyToEdit.code : `${(formData.type || 'PROP').slice(0, 4).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`),
+        id: propertyToEdit ? propertyToEdit.id : (formData.id || `prop-${Date.now()}`),
+        maintenancePerSqFt: commercialForm.maintenancePerSqFt,
+        carParkingCharges: commercialForm.carParkingCharges,
+        rentEscalation: commercialForm.rentEscalation,
+        interestFreeSecurityDepositMonths: commercialForm.interestFreeSecurityDepositMonths,
+        leaseTermYears: commercialForm.leaseTermYears,
+        lockInYears: commercialForm.lockInYears,
+        availability: formData.dateOfAvailability || commercialForm.dateOfAvailability || commercialForm.availability || formData.availability || 'Immediate Possession',
+        commercialDetails: formData.type === 'Commercial' ? {
+          ...commercialForm,
+          superBuiltUpOfferedBuildingSqFt: formData.superBuiltUpOfferedBuildingSqFt || commercialForm.superBuiltUpOfferedBuildingSqFt || resolvedArea,
+          basementsAndFloors: formData.basementsAndFloors || commercialForm.basementsAndFloors,
+          dateOfAvailability: formData.dateOfAvailability || commercialForm.dateOfAvailability,
+          floorPlateSizeSqFt: formData.floorPlateSizeSqFt || commercialForm.floorPlateSizeSqFt,
+          floorsOffered: formData.floorsOffered || commercialForm.floorsOffered,
+        } : undefined,
+        warehouseDetails: formData.type === 'Warehouse' ? {
+          ...warehouseForm,
+          quotedRent: warehouseForm.quotedRent || resolvedPrice,
+          expectedRentPerSqFt: warehouseForm.expectedRentPerSqFt || resolvedPrice,
+          totalAreaSqFt: warehouseForm.totalAreaSqFt || resolvedArea
+        } : undefined,
+        retailDetails: formData.type === 'Retail' ? retailForm : undefined,
+        landDetails: formData.type === 'Land' ? {
+          ...landForm,
+          ownerName: ownerNameVal,
+          ownerPhone: ownerPhoneVal,
+          ownerAltPhone: ownerAltPhoneVal,
+          ownerEmail: ownerEmailVal,
+          ownerCompany: ownerCompanyVal,
+          ownerNotes: ownerNotesVal
+        } : undefined,
+        residentialDetails: formData.type === 'Residential' ? residentialForm : undefined
+      };
+
+      setPublishSuccess(true);
+      onSaveProperty(finalProp);
+      setIsPublishing(false);
+      onClose();
+    } catch (error) {
+      console.error('Publish error:', error);
+      setIsPublishing(false);
+    }
   };
 
   return (
@@ -485,9 +785,23 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
               )}
             </h2>
           </div>
-          <button onClick={onClose} className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300">
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handlePublish}
+              disabled={isPublishing}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition active:scale-95 disabled:opacity-50"
+            >
+              {isPublishing ? (
+                <span className="animate-spin inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full" />
+              ) : (
+                <Check className="w-3.5 h-3.5" />
+              )}
+              {propertyToEdit ? 'Save Listing' : 'Publish Listing'}
+            </button>
+            <button onClick={onClose} className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Step Indicator Pills */}
@@ -504,8 +818,12 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
                   : 'bg-white text-slate-500 border border-slate-200'
               }`}
             >
-              {currentStep > s.num ? <Check className="w-3 h-3" /> : <span>{s.num}.</span>}
-              <span>{s.title}</span>
+              {currentStep > s.num ? (
+                <Check className="w-3 h-3" key="icon-check" />
+              ) : (
+                <span key="icon-num">{s.num}.</span>
+              )}
+              <span key="title">{s.title}</span>
             </button>
           ))}
         </div>
@@ -592,16 +910,6 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
                     value={formData.developer}
                     onChange={(e) => setFormData({...formData, developer: e.target.value})}
                     placeholder="e.g. DLF Cybercity Group"
-                    className="w-full p-2.5 rounded-xl border border-slate-300"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Property Owner & Phone</label>
-                  <input 
-                    type="text"
-                    value={formData.owner}
-                    onChange={(e) => setFormData({...formData, owner: e.target.value})}
-                    placeholder="e.g. Horizon Commercial REIT (+1 555-0192)"
                     className="w-full p-2.5 rounded-xl border border-slate-300"
                   />
                 </div>
@@ -747,45 +1055,209 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
           {/* STEP 3: PROPERTY DETAILS */}
           {currentStep === 3 && (
             <div className="space-y-4">
-              <h3 className="text-sm font-bold text-slate-900 border-b pb-2">Step 3: Area & Floor Specifications</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Carpet Area (SqFt) *</label>
-                  <input 
-                    type="number"
-                    value={formData.carpetAreaSqFt}
-                    onChange={(e) => setFormData({...formData, carpetAreaSqFt: Number(e.target.value)})}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Built-up Area (SqFt)</label>
-                  <input 
-                    type="number"
-                    value={formData.builtUpAreaSqFt}
-                    onChange={(e) => setFormData({...formData, builtUpAreaSqFt: Number(e.target.value)})}
-                    className="w-full p-2.5 rounded-xl border border-slate-300"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Super Built-up Area (SqFt)</label>
-                  <input 
-                    type="number"
-                    value={formData.superBuiltUpAreaSqFt}
-                    onChange={(e) => setFormData({...formData, superBuiltUpAreaSqFt: Number(e.target.value)})}
-                    className="w-full p-2.5 rounded-xl border border-slate-300"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 4: CATEGORY SPECIFIC DETAILS (DYNAMIC) */}
-          {currentStep === 4 && (
-            <div className="space-y-4">
-              <h3 className="text-sm font-bold text-slate-900 border-b pb-2">
-                Step 4: Specialized {formData.type} Specifications
+              <h3 className="text-sm font-bold text-slate-900 border-b pb-2 flex items-center justify-between">
+                <span>
+                  Step 3: {
+                    formData.type === 'Land' ? 'Land Property Specifications' :
+                    formData.type === 'Commercial' ? 'Commercial Building & Floor Specifications' : 
+                    formData.type === 'Warehouse' ? 'Warehouse Industrial Specifications' :
+                    'Area & Floor Specifications'
+                  }
+                </span>
+                {formData.type === 'Commercial' && (
+                  <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">Commercial Property Specs</span>
+                )}
+                {formData.type === 'Land' && (
+                  <span className="text-[10px] font-bold text-green-700 bg-green-50 border border-green-200 px-2.5 py-0.5 rounded-full">Land Specs</span>
+                )}
+                {formData.type === 'Warehouse' && (
+                  <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-full">Warehouse Specs</span>
+                )}
               </h3>
+
+              {formData.type === 'Land' ? (
+                <div className="space-y-4 bg-green-50/60 p-4.5 rounded-2xl border border-green-200 text-xs">
+                  <div className="flex items-center gap-2 border-b border-green-200/80 pb-2">
+                    <LandPlot className="w-5 h-5 text-green-700" />
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-sm">Land Property Specifications</h4>
+                      <p className="text-[10px] text-slate-500">Configure proposed extent, available extent, and land zone</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Proposed Acres *</label>
+                      <input 
+                        type="number"
+                        step="0.01"
+                        value={landForm.proposedAcres || ''}
+                        onChange={(e) => {
+                          const val = e.target.value === '' ? 0 : Number(e.target.value);
+                          setLandForm(prev => ({ ...prev, proposedAcres: val }));
+                        }}
+                        placeholder="e.g. 10.5"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 bg-white focus:border-green-500 focus:ring-2 focus:ring-green-500/20 outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Available Acres *</label>
+                      <input 
+                        type="number"
+                        step="0.01"
+                        value={landForm.availableAcres || ''}
+                        onChange={(e) => {
+                          const val = e.target.value === '' ? 0 : Number(e.target.value);
+                          setLandForm(prev => ({ ...prev, availableAcres: val, totalArea: val }));
+                          setFormData(prev => ({ ...prev, carpetAreaSqFt: Math.round(val * 43560) }));
+                        }}
+                        placeholder="e.g. 5.0"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 bg-white focus:border-green-500 focus:ring-2 focus:ring-green-500/20 outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Land Zone *</label>
+                      <select 
+                        value={landForm.zone || ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setLandForm(prev => ({ ...prev, zone: val, currentZoning: val }));
+                        }}
+                        className="w-full p-2.5 rounded-xl border border-slate-300 font-bold text-green-900 bg-white focus:border-green-500 focus:ring-2 focus:ring-green-500/20 outline-none"
+                      >
+                        <option value="">-- Select Land Zone --</option>
+                        <option value="Commercial Zone">Commercial Zone</option>
+                        <option value="Residential Zone">Residential Zone</option>
+                        <option value="Industrial Zone">Industrial Zone</option>
+                        <option value="Agricultural Zone">Agricultural Zone</option>
+                        <option value="Mixed Use Zone">Mixed Use Zone</option>
+                        <option value="Special Economic Zone (SEZ)">Special Economic Zone (SEZ)</option>
+                        <option value="IT/ITeS Zone">IT/ITeS Zone</option>
+                        <option value="Institutional Zone">Institutional Zone</option>
+                        <option value="Recreational / Green Zone">Recreational / Green Zone</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              ) : formData.type === 'Commercial' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Super Built Up (sft) of the Offered Building *</label>
+                    <input 
+                      type="number"
+                      value={formData.superBuiltUpOfferedBuildingSqFt || commercialForm.superBuiltUpOfferedBuildingSqFt || ''}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setFormData({
+                          ...formData, 
+                          superBuiltUpOfferedBuildingSqFt: val,
+                          superBuiltUpAreaSqFt: val,
+                          carpetAreaSqFt: formData.floorPlateSizeSqFt || val
+                        });
+                        setCommercialForm(prev => ({ ...prev, superBuiltUpOfferedBuildingSqFt: val }));
+                      }}
+                      placeholder="e.g. 52000"
+                      className="w-full p-2.5 rounded-xl border border-slate-300 font-bold bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Floor Plate Size (Sq. ft.) *</label>
+                    <input 
+                      type="number"
+                      value={formData.floorPlateSizeSqFt || commercialForm.floorPlateSizeSqFt || ''}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setFormData({
+                          ...formData, 
+                          floorPlateSizeSqFt: val,
+                          carpetAreaSqFt: val
+                        });
+                        setCommercialForm(prev => ({ ...prev, floorPlateSizeSqFt: val }));
+                      }}
+                      placeholder="e.g. 18500"
+                      className="w-full p-2.5 rounded-xl border border-slate-300 font-bold bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">No. of Basements & Floors *</label>
+                    <input 
+                      type="text"
+                      value={formData.basementsAndFloors || commercialForm.basementsAndFloors || ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormData({ ...formData, basementsAndFloors: val });
+                        setCommercialForm(prev => ({ ...prev, basementsAndFloors: val }));
+                      }}
+                      placeholder="e.g. 3 Basements + G + 42 Floors"
+                      className="w-full p-2.5 rounded-xl border border-slate-300 font-semibold bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Floors Offered *</label>
+                    <input 
+                      type="text"
+                      value={formData.floorsOffered || commercialForm.floorsOffered || ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormData({ ...formData, floorsOffered: val });
+                        setCommercialForm(prev => ({ ...prev, floorsOffered: val }));
+                      }}
+                      placeholder="e.g. 18th & 19th Floors"
+                      className="w-full p-2.5 rounded-xl border border-slate-300 font-semibold bg-white"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="font-bold text-slate-700 block mb-1">Date of Availability *</label>
+                    <input 
+                      type="text"
+                      value={formData.dateOfAvailability || commercialForm.dateOfAvailability || ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormData({ ...formData, dateOfAvailability: val, availability: val });
+                        setCommercialForm(prev => ({ ...prev, dateOfAvailability: val, availability: val }));
+                      }}
+                      placeholder="e.g. Immediate / Ready to Move / June 2026"
+                      className="w-full p-2.5 rounded-xl border border-slate-300 font-semibold bg-white"
+                    />
+                  </div>
+                </div>
+              ) : formData.type === 'Warehouse' ? null : (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Carpet Area (SqFt) *</label>
+                    <input 
+                      type="number"
+                      value={formData.carpetAreaSqFt}
+                      onChange={(e) => setFormData({...formData, carpetAreaSqFt: Number(e.target.value)})}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Built-up Area (SqFt)</label>
+                    <input 
+                      type="number"
+                      value={formData.builtUpAreaSqFt}
+                      onChange={(e) => setFormData({...formData, builtUpAreaSqFt: Number(e.target.value)})}
+                      className="w-full p-2.5 rounded-xl border border-slate-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Super Built-up Area (SqFt)</label>
+                    <input 
+                      type="number"
+                      value={formData.superBuiltUpAreaSqFt}
+                      onChange={(e) => setFormData({...formData, superBuiltUpAreaSqFt: Number(e.target.value)})}
+                      className="w-full p-2.5 rounded-xl border border-slate-300"
+                    />
+                  </div>
+                </div>
+              )}
 
               {formData.type === 'Commercial' && (
                 <div className="space-y-3 bg-sky-50/50 p-4 rounded-2xl border border-sky-100 text-xs">
@@ -858,156 +1330,242 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
               )}
 
               {formData.type === 'Warehouse' && (
-                <div className="space-y-3 bg-amber-50/60 p-4 rounded-2xl border border-amber-200">
-                  <div className="flex items-center justify-between border-b border-amber-200 pb-2">
-                    <span className="font-bold text-slate-800 text-xs uppercase tracking-wide">Warehouse Technical & Property Specifications</span>
-                    <span className="text-[10px] font-bold bg-amber-200 text-amber-900 px-2 py-0.5 rounded">12 Core Parameters</span>
+                <div className="space-y-4 bg-amber-50/70 p-5 rounded-2xl border border-amber-200">
+                  <div className="flex items-center justify-between border-b border-amber-200 pb-3">
+                    <div className="flex items-center gap-2">
+                      <Warehouse className="w-5 h-5 text-amber-700" />
+                      <h3 className="font-bold text-slate-900 text-sm sm:text-base">🏭 Warehouse Details</h3>
+                    </div>
+                    <span className="text-[10px] font-extrabold bg-amber-200 text-amber-900 px-2.5 py-1 rounded-full uppercase tracking-wider">
+                      Industrial Specs
+                    </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    {/* 1. Warehouse Dimensions (in Ft) */}
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-1">1. Warehouse Dimensions (in Ft)</label>
-                      <input 
-                        type="text" 
-                        value={warehouseForm.dimensionsFt} 
-                        onChange={(e) => setWarehouseForm({...warehouseForm, dimensionsFt: e.target.value})} 
-                        placeholder="e.g. 250 x 300 Ft" 
-                        className="w-full p-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-900" 
-                      />
-                    </div>
+                  {/* SECTION 1 – PROJECT DETAILS */}
+                  <div className="bg-white p-4 rounded-xl border border-amber-100 space-y-3">
+                    <button 
+                      type="button"
+                      onClick={() => setWarehouseSectionsOpen(prev => ({ ...prev, project: !prev.project }))}
+                      className="w-full flex items-center justify-between font-bold text-slate-800 text-xs sm:text-sm border-b pb-2 text-left"
+                    >
+                      <span className="flex items-center gap-2 text-amber-900">
+                        <Building2 className="w-4 h-4 text-amber-600" />
+                        SECTION 1 – PROJECT DETAILS
+                      </span>
+                      {warehouseSectionsOpen.project ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    </button>
 
-                    {/* 2. Floor to Ceiling Height (in Ft) */}
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-1">2. Floor to Ceiling Height (in Ft)</label>
-                      <input 
-                        type="number" 
-                        value={warehouseForm.clearHeightFt} 
-                        onChange={(e) => setWarehouseForm({...warehouseForm, clearHeightFt: Number(e.target.value)})} 
-                        placeholder="e.g. 36" 
-                        className="w-full p-2 rounded-xl border border-slate-300 bg-white font-bold text-amber-900" 
-                      />
-                    </div>
+                    {warehouseSectionsOpen.project && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs pt-1">
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Proposed Area (Sq.ft)</label>
+                          <input type="number" value={warehouseForm.proposedAreaSqFt || ''} onChange={e => setWarehouseForm({ ...warehouseForm, proposedAreaSqFt: Number(e.target.value) })} placeholder="e.g. 50000" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Total Area (Sq.ft)</label>
+                          <input type="number" value={warehouseForm.totalAreaSqFt || ''} onChange={e => setWarehouseForm({ ...warehouseForm, totalAreaSqFt: Number(e.target.value) })} placeholder="e.g. 100000" className="w-full p-2 border rounded-xl font-bold" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Offered Floors</label>
+                          <input type="text" value={warehouseForm.offeredFloors || ''} onChange={e => setWarehouseForm({ ...warehouseForm, offeredFloors: e.target.value })} placeholder="e.g. Ground Floor" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Length (Ft)</label>
+                          <input type="number" value={warehouseForm.lengthFt || ''} onChange={e => setWarehouseForm({ ...warehouseForm, lengthFt: Number(e.target.value) })} placeholder="e.g. 300" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Width (Ft)</label>
+                          <input type="number" value={warehouseForm.widthFt || ''} onChange={e => setWarehouseForm({ ...warehouseForm, widthFt: Number(e.target.value) })} placeholder="e.g. 200" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Warehouse Shape</label>
+                          <input type="text" value={warehouseForm.warehouseShape || ''} onChange={e => setWarehouseForm({ ...warehouseForm, warehouseShape: e.target.value })} placeholder="e.g. Rectangular" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Floor to Ceiling Height (Ft)</label>
+                          <input type="number" value={warehouseForm.floorToCeilingHeightFt || ''} onChange={e => setWarehouseForm({ ...warehouseForm, floorToCeilingHeightFt: Number(e.target.value) })} placeholder="e.g. 42" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Clear Height (Ft)</label>
+                          <input type="number" value={warehouseForm.clearHeightFt || ''} onChange={e => setWarehouseForm({ ...warehouseForm, clearHeightFt: Number(e.target.value) })} placeholder="e.g. 36" className="w-full p-2 border rounded-xl font-bold text-amber-900" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Floor Type</label>
+                          <input type="text" value={warehouseForm.floorType || ''} onChange={e => setWarehouseForm({ ...warehouseForm, floorType: e.target.value })} placeholder="e.g. Laser Screed Concrete" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Floor Load Capacity (Ton/Sqm)</label>
+                          <input type="number" value={warehouseForm.floorLoadCapacityTonPerSqM || ''} onChange={e => setWarehouseForm({ ...warehouseForm, floorLoadCapacityTonPerSqM: Number(e.target.value) })} placeholder="e.g. 8" className="w-full p-2 border rounded-xl font-bold" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">FM2 / FM3 Flooring</label>
+                          <select value={warehouseForm.fm2Fm3Flooring || 'FM2'} onChange={e => setWarehouseForm({ ...warehouseForm, fm2Fm3Flooring: e.target.value, fm2Flooring: e.target.value === 'FM2' || e.target.value === 'FM3' })} className="w-full p-2 border rounded-xl bg-white font-semibold">
+                            <option value="FM2">FM2 Flooring</option>
+                            <option value="FM3">FM3 Flooring</option>
+                            <option value="Standard">Standard Concrete</option>
+                            <option value="None">None</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Dock Openings</label>
+                          <input type="number" value={warehouseForm.dockOpenings || warehouseForm.dockDoors || ''} onChange={e => setWarehouseForm({ ...warehouseForm, dockOpenings: Number(e.target.value), dockDoors: Number(e.target.value) })} placeholder="e.g. 12" className="w-full p-2 border rounded-xl font-bold" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Dock Type</label>
+                          <input type="text" value={warehouseForm.dockType || ''} onChange={e => setWarehouseForm({ ...warehouseForm, dockType: e.target.value })} placeholder="e.g. Hydraulic Dock" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Dock Height (Ft)</label>
+                          <input type="number" value={warehouseForm.dockHeightFt || ''} onChange={e => setWarehouseForm({ ...warehouseForm, dockHeightFt: Number(e.target.value) })} placeholder="e.g. 4" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Dock Levelers</label>
+                          <input type="number" value={warehouseForm.dockLevelersCount || warehouseForm.dockLevelers || ''} onChange={e => setWarehouseForm({ ...warehouseForm, dockLevelersCount: Number(e.target.value), dockLevelers: Number(e.target.value) })} placeholder="e.g. 6" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Apron Road Width (Ft)</label>
+                          <input type="number" value={warehouseForm.apronRoadWidthFt || ''} onChange={e => setWarehouseForm({ ...warehouseForm, apronRoadWidthFt: Number(e.target.value) })} placeholder="e.g. 60" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Truck Turning Radius (Ft)</label>
+                          <input type="number" value={warehouseForm.truckTurningRadiusFt || warehouseForm.turningRadiusFt || ''} onChange={e => setWarehouseForm({ ...warehouseForm, truckTurningRadiusFt: Number(e.target.value), turningRadiusFt: Number(e.target.value) })} placeholder="e.g. 90" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Power Availability (KVA)</label>
+                          <input type="number" value={warehouseForm.powerCapacityKVA || ''} onChange={e => setWarehouseForm({ ...warehouseForm, powerCapacityKVA: Number(e.target.value) })} placeholder="e.g. 1000" className="w-full p-2 border rounded-xl font-bold" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Transformer Capacity</label>
+                          <input type="text" value={warehouseForm.transformerCapacity || ''} onChange={e => setWarehouseForm({ ...warehouseForm, transformerCapacity: e.target.value })} placeholder="e.g. 1250 KVA Dedicated" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">DG Backup</label>
+                          <input type="text" value={warehouseForm.dgBackup || ''} onChange={e => setWarehouseForm({ ...warehouseForm, dgBackup: e.target.value })} placeholder="e.g. 100% DG Backup" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Land Area (Acres)</label>
+                          <input type="number" value={warehouseForm.landAreaAcres || ''} onChange={e => setWarehouseForm({ ...warehouseForm, landAreaAcres: Number(e.target.value) })} placeholder="e.g. 5" className="w-full p-2 border rounded-xl font-bold" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Truck Parking Slots</label>
+                          <input type="number" value={warehouseForm.truckParkingSlots || ''} onChange={e => setWarehouseForm({ ...warehouseForm, truckParkingSlots: Number(e.target.value) })} placeholder="e.g. 25" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Office Area (Sq.ft)</label>
+                          <input type="number" value={warehouseForm.officeAreaSqFt || ''} onChange={e => setWarehouseForm({ ...warehouseForm, officeAreaSqFt: Number(e.target.value) })} placeholder="e.g. 5000" className="w-full p-2 border rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Mezzanine Area (Sq.ft)</label>
+                          <input type="number" value={warehouseForm.mezzanineAreaSqFt || ''} onChange={e => setWarehouseForm({ ...warehouseForm, mezzanineAreaSqFt: Number(e.target.value) })} placeholder="e.g. 2000" className="w-full p-2 border rounded-xl" />
+                        </div>
+                      </div>
+                    )}
 
-                    {/* 3. Floor Type & Load Capacity (Ton/Sqm) */}
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-1">3. Floor Type & Load Capacity (Ton/Sqm)</label>
-                      <input 
-                        type="text" 
-                        value={warehouseForm.floorTypeAndLoad} 
-                        onChange={(e) => setWarehouseForm({...warehouseForm, floorTypeAndLoad: e.target.value})} 
-                        placeholder="e.g. FM2 Laser Screed (8 Tons / SqM Load)" 
-                        className="w-full p-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-900" 
-                      />
-                    </div>
+                    {/* Infrastructure Toggles */}
+                    {warehouseSectionsOpen.project && (
+                      <div className="pt-2 border-t border-slate-200">
+                        <span className="font-bold text-slate-800 text-xs block mb-2">Infrastructures & Amenities:</span>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                          <label className="flex items-center gap-1.5 p-2 rounded-lg bg-slate-50 border cursor-pointer">
+                            <input type="checkbox" checked={!!warehouseForm.rampAccess} onChange={e => setWarehouseForm({ ...warehouseForm, rampAccess: e.target.checked })} />
+                            <span>Ramp Access</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 p-2 rounded-lg bg-slate-50 border cursor-pointer">
+                            <input type="checkbox" checked={!!warehouseForm.naturalVentilation} onChange={e => setWarehouseForm({ ...warehouseForm, naturalVentilation: e.target.checked })} />
+                            <span>Natural Ventilation</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 p-2 rounded-lg bg-slate-50 border cursor-pointer">
+                            <input type="checkbox" checked={!!warehouseForm.exhaustSystem} onChange={e => setWarehouseForm({ ...warehouseForm, exhaustSystem: e.target.checked })} />
+                            <span>Exhaust System</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 p-2 rounded-lg bg-slate-50 border cursor-pointer">
+                            <input type="checkbox" checked={!!warehouseForm.labourQuarters} onChange={e => setWarehouseForm({ ...warehouseForm, labourQuarters: e.target.checked })} />
+                            <span>Labour Quarters</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 p-2 rounded-lg bg-slate-50 border cursor-pointer">
+                            <input type="checkbox" checked={!!warehouseForm.securityRoom} onChange={e => setWarehouseForm({ ...warehouseForm, securityRoom: e.target.checked })} />
+                            <span>Security Room</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 p-2 rounded-lg bg-slate-50 border cursor-pointer">
+                            <input type="checkbox" checked={!!warehouseForm.driverRestArea} onChange={e => setWarehouseForm({ ...warehouseForm, driverRestArea: e.target.checked })} />
+                            <span>Driver Rest Area</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 p-2 rounded-lg bg-slate-50 border cursor-pointer">
+                            <input type="checkbox" checked={!!warehouseForm.cafeteria} onChange={e => setWarehouseForm({ ...warehouseForm, cafeteria: e.target.checked })} />
+                            <span>Cafeteria</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 p-2 rounded-lg bg-slate-50 border cursor-pointer">
+                            <input type="checkbox" checked={!!warehouseForm.drainage} onChange={e => setWarehouseForm({ ...warehouseForm, drainage: e.target.checked })} />
+                            <span>Drainage System</span>
+                          </label>
+                        </div>
+                      </div>
+                    )}
 
-                    {/* 4. Dock Openings & Dock Height */}
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-1">4. Dock Openings & Dock Height</label>
-                      <input 
-                        type="text" 
-                        value={warehouseForm.dockOpeningsAndHeight} 
-                        onChange={(e) => setWarehouseForm({...warehouseForm, dockOpeningsAndHeight: e.target.value})} 
-                        placeholder="e.g. 10 Docks (Height: 4 Ft) with Hydraulic Levelers" 
-                        className="w-full p-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-900" 
-                      />
-                    </div>
+                    {/* Fire Safety Infra */}
+                    {warehouseSectionsOpen.project && (
+                      <div className="pt-2 border-t border-slate-200">
+                        <span className="font-bold text-slate-800 text-xs block mb-2 flex items-center gap-1">
+                          <Flame className="w-3.5 h-3.5 text-rose-600" />
+                          Fire Safety Infrastructure:
+                        </span>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                          <label className="flex items-center gap-1.5 p-2 rounded-lg bg-rose-50/50 border border-rose-200 cursor-pointer">
+                            <input type="checkbox" checked={!!warehouseForm.fireHydrantSystem} onChange={e => setWarehouseForm({ ...warehouseForm, fireHydrantSystem: e.target.checked })} />
+                            <span className="font-semibold text-rose-900">Fire Hydrants</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 p-2 rounded-lg bg-rose-50/50 border border-rose-200 cursor-pointer">
+                            <input type="checkbox" checked={!!(warehouseForm.fireSprinklers || warehouseForm.sprinklersInstalled)} onChange={e => setWarehouseForm({ ...warehouseForm, fireSprinklers: e.target.checked, sprinklersInstalled: e.target.checked })} />
+                            <span className="font-semibold text-rose-900">ESFR Sprinklers</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 p-2 rounded-lg bg-rose-50/50 border border-rose-200 cursor-pointer">
+                            <input type="checkbox" checked={!!warehouseForm.smokeDetectors} onChange={e => setWarehouseForm({ ...warehouseForm, smokeDetectors: e.target.checked })} />
+                            <span className="font-semibold text-rose-900">Smoke Detectors</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 p-2 rounded-lg bg-rose-50/50 border border-rose-200 cursor-pointer">
+                            <input type="checkbox" checked={!!(warehouseForm.fireNocApproved || warehouseForm.fireNocApproved)} onChange={e => setWarehouseForm({ ...warehouseForm, fireNocApproved: e.target.checked })} />
+                            <span className="font-bold text-emerald-800">Fire NOC Approved</span>
+                          </label>
+                        </div>
+                      </div>
+                    )}
+                  </div>
 
-                    {/* 5. Air Circulation & Ventilation */}
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-1">5. Air Circulation & Ventilation</label>
-                      <input 
-                        type="text" 
-                        value={warehouseForm.airCirculation} 
-                        onChange={(e) => setWarehouseForm({...warehouseForm, airCirculation: e.target.value})} 
-                        placeholder="e.g. Ridge Ventilators & Louvre Vents (6 Air Changes/hr)" 
-                        className="w-full p-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-900" 
-                      />
-                    </div>
+                  {/* SECTION 2 – ADDITIONAL DETAILS */}
+                  <div className="bg-white p-4 rounded-xl border border-amber-100 space-y-3">
+                    <button 
+                      type="button"
+                      onClick={() => setWarehouseSectionsOpen(prev => ({ ...prev, additional: !prev.additional }))}
+                      className="w-full flex items-center justify-between font-bold text-slate-800 text-xs sm:text-sm border-b pb-2 text-left"
+                    >
+                      <span className="flex items-center gap-2 text-amber-900">
+                        <TrendingUp className="w-4 h-4 text-blue-600" />
+                        SECTION 2 – ADDITIONAL DETAILS
+                      </span>
+                      {warehouseSectionsOpen.additional ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    </button>
 
-                    {/* 6. Setbacks (in ft) */}
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-1">6. Setbacks (in Ft)</label>
-                      <input 
-                        type="text" 
-                        value={warehouseForm.setbacksFt} 
-                        onChange={(e) => setWarehouseForm({...warehouseForm, setbacksFt: e.target.value})} 
-                        placeholder="e.g. Front: 50 Ft, Side: 30 Ft, Rear: 30 Ft" 
-                        className="w-full p-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-900" 
-                      />
-                    </div>
-
-                    {/* 7. Apron Road */}
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-1">7. Apron Road</label>
-                      <input 
-                        type="text" 
-                        value={warehouseForm.apronRoad} 
-                        onChange={(e) => setWarehouseForm({...warehouseForm, apronRoad: e.target.value})} 
-                        placeholder="e.g. 60 Ft Heavy-Duty Concrete Apron Road with 90 Ft Turning Radius" 
-                        className="w-full p-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-900" 
-                      />
-                    </div>
-
-                    {/* 8. Power Availability & Backup */}
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-1">8. Power Availability & Backup</label>
-                      <input 
-                        type="text" 
-                        value={warehouseForm.powerAndBackup} 
-                        onChange={(e) => setWarehouseForm({...warehouseForm, powerAndBackup: e.target.value})} 
-                        placeholder="e.g. 1000 KVA Dedicated Transformer + 100% DG Backup" 
-                        className="w-full p-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-900" 
-                      />
-                    </div>
-
-                    {/* 9. Land Area & Parking */}
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-1">9. Land Area & Parking</label>
-                      <input 
-                        type="text" 
-                        value={warehouseForm.landAreaAndParking} 
-                        onChange={(e) => setWarehouseForm({...warehouseForm, landAreaAndParking: e.target.value})} 
-                        placeholder="e.g. 5.0 Acres Land, 20 Truck Bays, 40 Car Slots" 
-                        className="w-full p-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-900" 
-                      />
-                    </div>
-
-                    {/* 10. Land Conversion & Approvals */}
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-1">10. Land Conversion & Approvals</label>
-                      <input 
-                        type="text" 
-                        value={warehouseForm.landConversionAndApprovals} 
-                        onChange={(e) => setWarehouseForm({...warehouseForm, landConversionAndApprovals: e.target.value})} 
-                        placeholder="e.g. Industrial CLU Converted, Zoning NOC & PCB Approved" 
-                        className="w-full p-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-900" 
-                      />
-                    </div>
-
-                    {/* 11. Labor Quarters & Washrooms */}
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-1">11. Labor Quarters & Washrooms</label>
-                      <input 
-                        type="text" 
-                        value={warehouseForm.laborQuartersAndWashrooms} 
-                        onChange={(e) => setWarehouseForm({...warehouseForm, laborQuartersAndWashrooms: e.target.value})} 
-                        placeholder="e.g. Onsite Labor Quarters (Capacity 50) & 6 Washroom Blocks" 
-                        className="w-full p-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-900" 
-                      />
-                    </div>
-
-                    {/* 12. Fire Infrastructure & NOC */}
-                    <div>
-                      <label className="font-bold text-slate-700 block mb-1">12. Fire Infrastructure & NOC</label>
-                      <input 
-                        type="text" 
-                        value={warehouseForm.fireInfraAndNOC} 
-                        onChange={(e) => setWarehouseForm({...warehouseForm, fireInfraAndNOC: e.target.value})} 
-                        placeholder="e.g. ESFR Sprinklers, Hydrant Network, Fire NOC Approved" 
-                        className="w-full p-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-900" 
-                      />
-                    </div>
+                    {warehouseSectionsOpen.additional && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Warehouse Grade</label>
+                          <select value={warehouseForm.warehouseGrade || 'Grade A'} onChange={e => setWarehouseForm({ ...warehouseForm, warehouseGrade: e.target.value })} className="w-full p-2 border rounded-xl bg-white font-bold text-amber-900">
+                            <option value="Grade A">Grade A Warehouse</option>
+                            <option value="Grade B">Grade B Warehouse</option>
+                            <option value="Grade C">Grade C Warehouse</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Warehouse Status</label>
+                          <select value={warehouseForm.warehouseStatus || 'Ready to Occupy'} onChange={e => setWarehouseForm({ ...warehouseForm, warehouseStatus: e.target.value })} className="w-full p-2 border rounded-xl bg-white font-bold text-slate-900">
+                            <option value="Ready to Occupy">Ready to Occupy</option>
+                            <option value="Under Construction">Under Construction</option>
+                            <option value="Built to Suit">Built to Suit (BTS)</option>
+                            <option value="Pre-Leased">Pre-Leased</option>
+                          </select>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -1260,8 +1818,183 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
                 </div>
               )}
 
-              {['Industrial', 'Hospitality', 'Healthcare', 'Educational', 'Mixed-use'].includes(formData.type || '') && (
-                <p className="text-xs text-slate-500 italic">Standard floor plate and area specs configured for {formData.type}.</p>
+              {formData.type === 'Land' && (
+                <div className="space-y-6 text-xs">
+                  {/* Land Type Details Header */}
+                  <div className="bg-green-900 text-white p-3.5 rounded-2xl flex items-center justify-between shadow-sm">
+                    <div className="flex items-center gap-2.5">
+                      <LandPlot className="w-5 h-5 text-green-300" />
+                      <div>
+                        <h4 className="font-bold text-sm text-white">Land Type Details & Governance Parameters</h4>
+                        <p className="text-[10px] text-green-200">Legal clearances, development potential, commercial terms & confidential ownership</p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-extrabold bg-green-800 text-green-100 px-3 py-1 rounded-full border border-green-700">
+                      Land Type Specs
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {/* 1. LEGAL DETAILS */}
+                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                        <h5 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                          <FileText className="w-4 h-4 text-emerald-600" /> Legal Details & Governance Clearances
+                        </h5>
+                        <span className="text-[10px] text-slate-400 font-semibold">Select all applicable legal docs</span>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {[
+                          { key: 'titleClear', label: 'Title Clear' },
+                          { key: 'patta', label: 'Patta' },
+                          { key: 'khata', label: 'Khata' },
+                          { key: 'ror', label: 'ROR' },
+                          { key: 'mutation', label: 'Mutation' },
+                          { key: 'saleDeed', label: 'Sale Deed' },
+                          { key: 'motherDeed', label: 'Mother Deed' },
+                          { key: 'linkDocuments', label: 'Link Documents' },
+                          { key: 'taxPaid', label: 'Tax Paid' },
+                          { key: 'encumbranceCertificate', label: 'Encumbrance Certificate' },
+                          { key: 'litigation', label: 'Litigation' },
+                          { key: 'courtCase', label: 'Court Case' },
+                          { key: 'dtcpApproval', label: 'DTCP Approval' },
+                          { key: 'hmdaApproval', label: 'HMDA Approval' },
+                          { key: 'reraApproval', label: 'RERA Approval' },
+                          { key: 'municipalityApproval', label: 'Municipality Approval' },
+                          { key: 'gramPanchayatApproval', label: 'Gram Panchayat Approval' },
+                          { key: 'environmentalClearance', label: 'Environmental Clearance' },
+                          { key: 'fireNoc', label: 'Fire NOC' },
+                          { key: 'landConversion', label: 'Land Conversion' },
+                          { key: 'nalaConversion', label: 'NALA Conversion' },
+                        ].map((item) => {
+                          const isChecked = Boolean((landForm as any)[item.key]);
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => setLandForm(prev => ({ ...prev, [item.key]: !(prev as any)[item.key] }))}
+                              className={`p-2 rounded-xl border text-left transition flex items-center justify-between ${
+                                isChecked
+                                  ? 'bg-emerald-50 text-emerald-950 border-emerald-300 font-bold shadow-xs'
+                                  : 'bg-slate-50/80 text-slate-600 border-slate-200/90 hover:bg-slate-100'
+                              }`}
+                            >
+                              <span className="truncate pr-1">{item.label}</span>
+                              <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] shrink-0 ${
+                                isChecked ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-400'
+                              }`}>
+                                {isChecked ? '✓' : ''}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* 2. DEVELOPMENT POTENTIAL */}
+                    <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                        <h5 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                          <TrendingUp className="w-4 h-4 text-blue-600" /> Development Potential
+                        </h5>
+                        <span className="text-[10px] text-slate-400 font-semibold">Suitable project categories</span>
+                      </div>
+
+                      <div>
+                        <label className="font-bold text-slate-700 block mb-1.5">Development Potential Categories</label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            'Residential',
+                            'Commercial',
+                            'Industrial',
+                            'Warehouse',
+                            'Retail',
+                            'Villa Project',
+                            'Apartment Project',
+                            'Township',
+                            'School',
+                            'Hospital',
+                            'Hotel',
+                            'Factory',
+                            'Logistics Park'
+                          ].map((cat) => {
+                            const activeCats = landForm.developmentPotentialTypes || [];
+                            const isSelected = activeCats.includes(cat);
+                            return (
+                              <button
+                                key={cat}
+                                type="button"
+                                onClick={() => {
+                                  const current = landForm.developmentPotentialTypes || [];
+                                  const next = current.includes(cat) 
+                                    ? current.filter(c => c !== cat) 
+                                    : [...current, cat];
+                                  setLandForm(prev => ({ ...prev, developmentPotentialTypes: next }));
+                                }}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] border font-bold transition ${
+                                  isSelected
+                                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                                }`}
+                              >
+                                {isSelected ? `✓ ${cat}` : `+ ${cat}`}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">FSI Ratio</label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            value={landForm.fsiRatio || ''}
+                            onChange={(e) => setLandForm(prev => ({ ...prev, fsiRatio: Number(e.target.value) }))}
+                            placeholder="e.g. 2.5"
+                            className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-bold"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">FAR</label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            value={landForm.far || ''}
+                            onChange={(e) => setLandForm(prev => ({ ...prev, far: Number(e.target.value) }))}
+                            placeholder="e.g. 2.5"
+                            className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-bold"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Ground Coverage (%)</label>
+                          <input
+                            type="number"
+                            value={landForm.groundCoveragePercent || ''}
+                            onChange={(e) => setLandForm(prev => ({ ...prev, groundCoveragePercent: Number(e.target.value) }))}
+                            placeholder="e.g. 40"
+                            className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="font-bold text-slate-700 block mb-1">Maximum Floors</label>
+                          <input
+                            type="number"
+                            value={landForm.maximumFloors || ''}
+                            onChange={(e) => setLandForm(prev => ({ ...prev, maximumFloors: Number(e.target.value) }))}
+                            placeholder="e.g. 15"
+                            className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               )}
 
               {/* Type Details - Other Details Column */}
@@ -1309,142 +2042,400 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
             </div>
           )}
 
-          {/* STEP 5: FINANCIALS */}
-          {currentStep === 5 && (
+          {/* STEP 4: FINANCIALS */}
+          {currentStep === 4 && (
             <div className="space-y-4">
               <div className="border-b pb-2 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900">Step 5: Commercial Financial Terms & Term Sheet Data</h3>
+                <h3 className="text-sm font-bold text-slate-900">Step 4: Commercial Financial Terms & Term Sheet Data</h3>
                 <span className="text-[10px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">ERP Financials</span>
               </div>
               
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Asking Rate / Price *</label>
-                  <input 
-                    type="number"
-                    value={formData.price}
-                    onChange={(e) => setFormData({...formData, price: Number(e.target.value)})}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 font-extrabold text-blue-700"
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Unit Type</label>
-                  <select
-                    value={formData.priceUnit}
-                    onChange={(e) => setFormData({...formData, priceUnit: e.target.value as any})}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 font-semibold"
-                  >
-                    <option value="sqft">Per SqFt Rate ($ / INR / sqft)</option>
-                    <option value="total">Total Lump Sum Price</option>
-                    <option value="monthly">Monthly Lease Amount</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Maintenance Charges (INR / Sq. ft. / Month)</label>
-                  <input 
-                    type="number"
-                    value={commercialForm.maintenancePerSqFt}
-                    onChange={(e) => setCommercialForm({...commercialForm, maintenancePerSqFt: Number(e.target.value)})}
-                    placeholder="e.g. 15"
-                    className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">
-                    {formData.purpose === 'Sale' ? 'Car Parking Charges (INR)' : 'Car Parking Charges (INR / Slot / Month)'}
-                  </label>
-                  <input 
-                    type="number"
-                    value={commercialForm.carParkingCharges}
-                    onChange={(e) => setCommercialForm({...commercialForm, carParkingCharges: Number(e.target.value)})}
-                    placeholder={formData.purpose === 'Sale' ? 'e.g. 350000' : 'e.g. 3500'}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
-                  />
-                </div>
-
-                {formData.purpose !== 'Sale' && (
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1">Rent Escalation</label>
-                    <input 
-                      type="text"
-                      value={commercialForm.rentEscalation}
-                      onChange={(e) => setCommercialForm({...commercialForm, rentEscalation: e.target.value})}
-                      placeholder="e.g. 15% Every 3 Years"
-                      className="w-full p-2.5 rounded-xl border border-slate-300"
-                    />
+              {formData.type === 'Land' ? (
+                /* LAND SPECIFIC COMMERCIAL FINANCIALS */
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <h5 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                      <DollarSign className="w-4 h-4 text-green-600" /> Commercial Details & Pricing Structure
+                    </h5>
+                    <span className="text-[10px] text-slate-400 font-semibold">Valuation & lease terms</span>
                   </div>
-                )}
 
-                {formData.purpose !== 'Sale' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Expected Price</label>
+                      <input
+                        type="number"
+                        value={landForm.expectedPrice || ''}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          setLandForm(prev => ({ ...prev, expectedPrice: val }));
+                          setFormData(prev => ({ ...prev, price: val }));
+                        }}
+                        placeholder="e.g. 15000000"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Quoted Price</label>
+                      <input
+                        type="number"
+                        value={landForm.quotedPrice || ''}
+                        onChange={(e) => setLandForm(prev => ({ ...prev, quotedPrice: Number(e.target.value) }))}
+                        placeholder="e.g. 16000000"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Negotiated Price</label>
+                      <input
+                        type="number"
+                        value={landForm.negotiatedPrice || ''}
+                        onChange={(e) => setLandForm(prev => ({ ...prev, negotiatedPrice: Number(e.target.value) }))}
+                        placeholder="e.g. 14500000"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Price Per Sq Yard</label>
+                      <input
+                        type="number"
+                        value={landForm.pricePerSqYard || ''}
+                        onChange={(e) => setLandForm(prev => ({ ...prev, pricePerSqYard: Number(e.target.value) }))}
+                        placeholder="e.g. 3500"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-semibold text-green-800"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Price Per Acre</label>
+                      <input
+                        type="number"
+                        value={landForm.pricePerAcre || ''}
+                        onChange={(e) => setLandForm(prev => ({ ...prev, pricePerAcre: Number(e.target.value) }))}
+                        placeholder="e.g. 3500000"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-semibold text-green-800"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Lease Rental (Monthly)</label>
+                      <input
+                        type="number"
+                        value={landForm.leaseRentalMonthly || ''}
+                        onChange={(e) => setLandForm(prev => ({ ...prev, leaseRentalMonthly: Number(e.target.value) }))}
+                        placeholder="e.g. 150000"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-semibold"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Brokerage (%)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={landForm.brokeragePercent || ''}
+                        onChange={(e) => setLandForm(prev => ({ ...prev, brokeragePercent: Number(e.target.value) }))}
+                        placeholder="e.g. 2"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Registration Charges</label>
+                      <input
+                        type="number"
+                        value={landForm.registrationCharges || ''}
+                        onChange={(e) => setLandForm(prev => ({ ...prev, registrationCharges: Number(e.target.value) }))}
+                        placeholder="e.g. 150000"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">GST (%)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={landForm.gstPercent || ''}
+                        onChange={(e) => setLandForm(prev => ({ ...prev, gstPercent: Number(e.target.value) }))}
+                        placeholder="e.g. 18"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Advance Amount</label>
+                      <input
+                        type="number"
+                        value={landForm.advanceAmount || ''}
+                        onChange={(e) => setLandForm(prev => ({ ...prev, advanceAmount: Number(e.target.value) }))}
+                        placeholder="e.g. 500000"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Security Deposit</label>
+                      <input
+                        type="number"
+                        value={landForm.securityDepositAmount || ''}
+                        onChange={(e) => setLandForm(prev => ({ ...prev, securityDepositAmount: Number(e.target.value) }))}
+                        placeholder="e.g. 1000000"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Possession Date</label>
+                      <input
+                        type="text"
+                        value={landForm.possessionDate || ''}
+                        onChange={(e) => setLandForm(prev => ({ ...prev, possessionDate: e.target.value }))}
+                        placeholder="e.g. Immediate / 30 Days"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-medium"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : formData.type === 'Warehouse' ? (
+                /* WAREHOUSE SPECIFIC FINANCIALS */
+                <div className="bg-amber-50/70 p-4 rounded-2xl border border-amber-200 space-y-3">
+                  <div className="flex items-center justify-between border-b border-amber-200 pb-2">
+                    <h5 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                      <DollarSign className="w-4 h-4 text-emerald-600" /> Warehouse Commercial Terms & Financials
+                    </h5>
+                    <span className="text-[10px] text-amber-800 font-bold bg-amber-200 px-2.5 py-0.5 rounded-full uppercase">Warehouse Financials</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs pt-1">
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Quoted Rent (₹/Sq.ft) *</label>
+                      <input 
+                        type="number" 
+                        value={warehouseForm.quotedRent || warehouseForm.expectedRentPerSqFt || ''} 
+                        onChange={e => {
+                          const val = Number(e.target.value);
+                          setWarehouseForm(prev => ({ ...prev, quotedRent: val, expectedRentPerSqFt: val }));
+                          setFormData(prev => ({ ...prev, price: val }));
+                        }} 
+                        placeholder="e.g. 30" 
+                        className="w-full p-2.5 rounded-xl border border-slate-300 font-bold text-emerald-800 bg-white focus:ring-2 focus:ring-amber-500/20 outline-none" 
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Negotiated Rent (₹)</label>
+                      <input 
+                        type="number" 
+                        value={warehouseForm.negotiatedRent || ''} 
+                        onChange={e => setWarehouseForm(prev => ({ ...prev, negotiatedRent: Number(e.target.value) }))} 
+                        placeholder="e.g. 24" 
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-semibold" 
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Security Deposit (Months)</label>
+                      <input 
+                        type="number" 
+                        value={warehouseForm.securityDepositMonths || ''} 
+                        onChange={e => setWarehouseForm(prev => ({ ...prev, securityDepositMonths: Number(e.target.value) }))} 
+                        placeholder="e.g. 6" 
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white" 
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Maintenance Charges (₹/Sq.ft)</label>
+                      <input 
+                        type="number" 
+                        value={warehouseForm.maintenanceChargesPerSqFt || ''} 
+                        onChange={e => setWarehouseForm(prev => ({ ...prev, maintenanceChargesPerSqFt: Number(e.target.value) }))} 
+                        placeholder="e.g. 2.5" 
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white" 
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Lock-in Period (Years)</label>
+                      <input 
+                        type="number" 
+                        value={warehouseForm.lockInPeriodYears || ''} 
+                        onChange={e => setWarehouseForm(prev => ({ ...prev, lockInPeriodYears: Number(e.target.value) }))} 
+                        placeholder="e.g. 3" 
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white" 
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Lease Period (Years)</label>
+                      <input 
+                        type="number" 
+                        value={warehouseForm.leasePeriodYears || ''} 
+                        onChange={e => setWarehouseForm(prev => ({ ...prev, leasePeriodYears: Number(e.target.value) }))} 
+                        placeholder="e.g. 9" 
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white" 
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Rent Escalation (%)</label>
+                      <input 
+                        type="number" 
+                        value={warehouseForm.rentEscalationPercent || ''} 
+                        onChange={e => setWarehouseForm(prev => ({ ...prev, rentEscalationPercent: Number(e.target.value) }))} 
+                        placeholder="e.g. 15" 
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white" 
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Possession Date</label>
+                      <input 
+                        type="date" 
+                        value={warehouseForm.possessionDate || ''} 
+                        onChange={e => setWarehouseForm(prev => ({ ...prev, possessionDate: e.target.value }))} 
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white" 
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Available From</label>
+                      <input 
+                        type="date" 
+                        value={warehouseForm.availableFrom || ''} 
+                        onChange={e => setWarehouseForm(prev => ({ ...prev, availableFrom: e.target.value }))} 
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white" 
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                /* STANDARD FINANCIALS (Commercial, Warehouse, Retail, Residential) */
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Interest Free Refundable Security Deposit (Months)</label>
+                    <label className="font-bold text-slate-700 block mb-1">Asking Rate / Price *</label>
                     <input 
                       type="number"
-                      value={commercialForm.interestFreeSecurityDepositMonths}
-                      onChange={(e) => setCommercialForm({...commercialForm, interestFreeSecurityDepositMonths: Number(e.target.value)})}
-                      placeholder="e.g. 6"
+                      value={formData.price}
+                      onChange={(e) => setFormData({...formData, price: Number(e.target.value)})}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 font-extrabold text-blue-700"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Unit Type</label>
+                    <select
+                      value={formData.priceUnit}
+                      onChange={(e) => setFormData({...formData, priceUnit: e.target.value as any})}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 font-semibold"
+                    >
+                      <option value="sqft">Per SqFt Rate (₹ / sqft)</option>
+                      <option value="total">Total Lump Sum Price</option>
+                      <option value="monthly">Monthly Lease Amount</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Maintenance Charges (INR / Sq. ft. / Month)</label>
+                    <input 
+                      type="number"
+                      value={commercialForm.maintenancePerSqFt}
+                      onChange={(e) => setCommercialForm({...commercialForm, maintenancePerSqFt: Number(e.target.value)})}
+                      placeholder="e.g. 15"
                       className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
                     />
                   </div>
-                )}
 
-                {formData.purpose !== 'Sale' && (
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Lease Term (Years)</label>
+                    <label className="font-bold text-slate-700 block mb-1">
+                      {formData.purpose === 'Sale' ? 'Car Parking Charges (INR)' : 'Car Parking Charges (INR / Slot / Month)'}
+                    </label>
                     <input 
                       type="number"
-                      value={commercialForm.leaseTermYears}
-                      onChange={(e) => setCommercialForm({
-                        ...commercialForm, 
-                        leaseTermYears: Number(e.target.value),
-                        leasePeriodMonths: Number(e.target.value) * 12
-                      })}
-                      placeholder="e.g. 5"
-                      className="w-full p-2.5 rounded-xl border border-slate-300"
+                      value={commercialForm.carParkingCharges}
+                      onChange={(e) => setCommercialForm({...commercialForm, carParkingCharges: Number(e.target.value)})}
+                      placeholder={formData.purpose === 'Sale' ? 'e.g. 350000' : 'e.g. 3500'}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
                     />
                   </div>
-                )}
 
-                {formData.purpose !== 'Sale' && (
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1">Lock-in Period (Years)</label>
+                  {formData.purpose !== 'Sale' && (
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Rent Escalation</label>
+                      <input 
+                        type="text"
+                        value={commercialForm.rentEscalation}
+                        onChange={(e) => setCommercialForm({...commercialForm, rentEscalation: e.target.value})}
+                        placeholder="e.g. 15% Every 3 Years"
+                        className="w-full p-2.5 rounded-xl border border-slate-300"
+                      />
+                    </div>
+                  )}
+
+                  {formData.purpose !== 'Sale' && (
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Interest Free Refundable Security Deposit (Months)</label>
+                      <input 
+                        type="number"
+                        value={commercialForm.interestFreeSecurityDepositMonths}
+                        onChange={(e) => setCommercialForm({...commercialForm, interestFreeSecurityDepositMonths: Number(e.target.value)})}
+                        placeholder="e.g. 6"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
+                      />
+                    </div>
+                  )}
+
+                  {formData.purpose !== 'Sale' && (
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Lease Term (Years)</label>
+                      <input 
+                        type="number"
+                        value={commercialForm.leaseTermYears}
+                        onChange={(e) => setCommercialForm({
+                          ...commercialForm, 
+                          leaseTermYears: Number(e.target.value),
+                          leasePeriodMonths: Number(e.target.value) * 12
+                        })}
+                        placeholder="e.g. 5"
+                        className="w-full p-2.5 rounded-xl border border-slate-300"
+                      />
+                    </div>
+                  )}
+
+                  {formData.purpose !== 'Sale' && (
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Lock-in Period (Years)</label>
+                      <input 
+                        type="number"
+                        value={commercialForm.lockInYears}
+                        onChange={(e) => setCommercialForm({
+                          ...commercialForm, 
+                          lockInYears: Number(e.target.value),
+                          lockInMonths: Number(e.target.value) * 12
+                        })}
+                        placeholder="e.g. 3"
+                        className="w-full p-2.5 rounded-xl border border-slate-300"
+                      />
+                    </div>
+                  )}
+
+                  <div className="sm:col-span-2">
+                    <label className="font-bold text-slate-700 block mb-1">Availability</label>
                     <input 
-                      type="number"
-                      value={commercialForm.lockInYears}
-                      onChange={(e) => setCommercialForm({
-                        ...commercialForm, 
-                        lockInYears: Number(e.target.value),
-                        lockInMonths: Number(e.target.value) * 12
-                      })}
-                      placeholder="e.g. 3"
-                      className="w-full p-2.5 rounded-xl border border-slate-300"
+                      type="text"
+                      value={commercialForm.availability}
+                      onChange={(e) => setCommercialForm({...commercialForm, availability: e.target.value})}
+                      placeholder="e.g. Immediate Possession / Available from Oct 2026"
+                      className="w-full p-2.5 rounded-xl border border-slate-300 font-medium"
                     />
                   </div>
-                )}
-
-                <div className="sm:col-span-2">
-                  <label className="font-bold text-slate-700 block mb-1">Availability</label>
-                  <input 
-                    type="text"
-                    value={commercialForm.availability}
-                    onChange={(e) => setCommercialForm({...commercialForm, availability: e.target.value})}
-                    placeholder="e.g. Immediate Possession / Available from Oct 2026"
-                    className="w-full p-2.5 rounded-xl border border-slate-300 font-medium"
-                  />
                 </div>
-              </div>
+              )}
             </div>
           )}
 
-          {/* STEP 6: IMAGES */}
-          {currentStep === 6 && (
+          {/* STEP 5: IMAGES */}
+          {currentStep === 5 && (
             <div className="space-y-4">
               <div className="flex items-center justify-between border-b pb-2">
                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Camera className="w-4 h-4 text-blue-600" /> Step 6: Property Images & Photo Gallery
+                  <Camera className="w-4 h-4 text-blue-600" /> Step 5: Property Images & Photo Gallery
                 </h3>
                 <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded border border-blue-200">
                   {formData.images?.length || 0} Photos Added
@@ -1565,12 +2556,12 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
             </div>
           )}
 
-          {/* STEP 7: DOCUMENTS */}
-          {currentStep === 7 && (
+          {/* STEP 6: DOCUMENTS */}
+          {currentStep === 6 && (
             <div className="space-y-4">
               <div className="flex items-center justify-between border-b pb-2">
                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-blue-600" /> Step 7: Attach Documents & Title Deeds
+                  <FileText className="w-4 h-4 text-blue-600" /> Step 6: Attach Documents & Title Deeds
                 </h3>
                 <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
                   {formData.documents?.length || 0} Docs Attached
@@ -1637,11 +2628,11 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
             </div>
           )}
 
-          {/* STEP 8: PREVIEW & AI COPYWRITING */}
-          {currentStep === 8 && (
+          {/* STEP 7: PREVIEW & AI COPYWRITING */}
+          {currentStep === 7 && (
             <div className="space-y-4">
               <div className="flex items-center justify-between border-b pb-2">
-                <h3 className="text-sm font-bold text-slate-900">Step 8: Property Preview & AI Marketing Pitch</h3>
+                <h3 className="text-sm font-bold text-slate-900">Step 7: Property Preview & AI Marketing Pitch</h3>
                 <button
                   onClick={handleGenerateAIDescription}
                   disabled={isGeneratingAI}
@@ -1672,32 +2663,197 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
             </div>
           )}
 
+          {/* STEP 8: OWNER DETAILS (CONFIDENTIAL / INTERNAL BROKER VIEW FOR ALL CATEGORIES) */}
+          {currentStep === 8 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between border-b pb-2">
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-amber-600" /> Step 8: Confidential Owner Details & Contact Info
+                </h3>
+                <span className="text-[10px] font-extrabold text-amber-900 bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300">
+                  🔒 Internal Only
+                </span>
+              </div>
+
+              <p className="text-xs text-amber-800 bg-amber-50/80 p-3 rounded-xl border border-amber-200 leading-relaxed">
+                <strong>Privacy Notice:</strong> Owner contact details are stored confidentially for internal broker/agency view only. They are automatically omitted from public listings, flyers, and client pitch decks across all property categories.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Owner Name *</label>
+                  <input
+                    type="text"
+                    value={formData.ownerName || formData.owner || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFormData(prev => ({ ...prev, ownerName: val, owner: val }));
+                      if (formData.type === 'Land') setLandForm(prev => ({ ...prev, ownerName: val }));
+                    }}
+                    placeholder="Full Name of Property Owner"
+                    className="w-full p-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 focus:ring-2 focus:ring-amber-500/20 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Phone Number *</label>
+                  <input
+                    type="text"
+                    value={formData.ownerPhone || formData.ownerContact || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFormData(prev => ({ ...prev, ownerPhone: val, ownerContact: val }));
+                      if (formData.type === 'Land') setLandForm(prev => ({ ...prev, ownerPhone: val }));
+                    }}
+                    placeholder="+91 98490 00000"
+                    className="w-full p-2.5 rounded-xl border border-slate-300 font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500/20 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Alternative Phone</label>
+                  <input
+                    type="text"
+                    value={formData.ownerAltPhone || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFormData(prev => ({ ...prev, ownerAltPhone: val }));
+                      if (formData.type === 'Land') setLandForm(prev => ({ ...prev, ownerAltPhone: val }));
+                    }}
+                    placeholder="+91 94400 00000"
+                    className="w-full p-2.5 rounded-xl border border-slate-300 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Email Address</label>
+                  <input
+                    type="email"
+                    value={formData.ownerEmail || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFormData(prev => ({ ...prev, ownerEmail: val }));
+                      if (formData.type === 'Land') setLandForm(prev => ({ ...prev, ownerEmail: val }));
+                    }}
+                    placeholder="owner@domain.com"
+                    className="w-full p-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="font-bold text-slate-700 block mb-1">Company / Entity Name</label>
+                  <input
+                    type="text"
+                    value={formData.ownerCompany || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFormData(prev => ({ ...prev, ownerCompany: val }));
+                      if (formData.type === 'Land') setLandForm(prev => ({ ...prev, ownerCompany: val }));
+                    }}
+                    placeholder="e.g. Apex Commercial REIT / Vanguard Holdings Ltd"
+                    className="w-full p-2.5 rounded-xl border border-slate-300 font-medium"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="font-bold text-slate-700 block mb-1">Owner Confidential Notes</label>
+                  <textarea
+                    rows={3}
+                    value={formData.ownerNotes || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFormData(prev => ({ ...prev, ownerNotes: val }));
+                      if (formData.type === 'Land') setLandForm(prev => ({ ...prev, ownerNotes: val }));
+                    }}
+                    placeholder="Enter private deal notes, owner expectations, preferred payment schedules, or broker commission nuances..."
+                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* STEP 9: PUBLISH / UPDATE */}
           {currentStep === 9 && (
-            <div className="p-8 text-center space-y-4">
-              <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-lg">
-                <Check className="w-8 h-8" />
+            <div className="p-4 sm:p-6 space-y-5">
+              <div className="text-center space-y-2">
+                <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-md">
+                  <Check className="w-7 h-7" />
+                </div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {propertyToEdit ? `Ready to Update ${propertyToEdit.code}` : 'Ready to Publish Property to ERP Inventory'}
+                </h3>
+                <p className="text-xs text-slate-600 max-w-lg mx-auto">
+                  {propertyToEdit 
+                    ? 'Updated specifications, pricing terms, and private owner details will be synced across all active modules.' 
+                    : 'Your property listing will immediately be published, indexed in the inventory catalog, and available for AI lead matchmaking.'}
+                </p>
               </div>
-              <h3 className="text-lg font-bold text-slate-900">
-                {propertyToEdit ? `Update Changes for ${propertyToEdit.code}` : 'Ready to Publish Property to ERP Inventory'}
-              </h3>
-              <p className="text-xs text-slate-600 max-w-md mx-auto">
-                {propertyToEdit 
-                  ? 'Updated specifications and financial terms will be reflected across all active client proposals and matching leads.' 
-                  : 'Property will immediately be indexed for AI lead matchmaking, site visit schedules, and formal proposal generation.'}
-              </p>
-              <button
-                onClick={handlePublish}
-                className="px-8 py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs shadow-xl shadow-blue-600/30 transition active:scale-95 flex items-center gap-2 mx-auto"
-              >
-                {propertyToEdit ? (
-                  <>
-                    <Pencil className="w-4 h-4" /> Save Property Changes
-                  </>
-                ) : (
-                  'Publish Listing Now'
-                )}
-              </button>
+
+              {/* Summary Pre-Publish Card */}
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-3 max-w-xl mx-auto shadow-inner">
+                <div className="flex items-center justify-between border-b pb-2">
+                  <span className="font-bold text-slate-900 text-sm">
+                    {formData.title || `${formData.type || 'Commercial'} Property in ${formData.city || 'Hyderabad'}`}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold text-[11px]">
+                    {formData.type || 'Commercial'} • {formData.purpose || 'Lease'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-slate-600">
+                  <div>
+                    <span className="text-[10px] text-slate-400 block font-semibold uppercase">Location</span>
+                    <span className="font-bold text-slate-800">{formData.city || 'Hyderabad'}, {formData.state || 'Telangana'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-400 block font-semibold uppercase">Status</span>
+                    <span className="font-bold text-emerald-700">{formData.status || 'Available'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-400 block font-semibold uppercase">Price / Rent</span>
+                    <span className="font-mono font-bold text-slate-900">
+                      {currency} {(formData.price || warehouseForm.quotedRent || warehouseForm.expectedRentPerSqFt || landForm.totalPrice || commercialForm.baseRentPerSqFt || 0).toLocaleString()}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-400 block font-semibold uppercase">Area</span>
+                    <span className="font-mono font-bold text-slate-900">
+                      {(formData.carpetAreaSqFt || warehouseForm.totalAreaSqFt || landForm.totalArea || commercialForm.carpetAreaSqFt || 0).toLocaleString()} Sq.Ft
+                    </span>
+                  </div>
+                  <div className="col-span-2 pt-1 border-t border-slate-200/80 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] text-slate-400 block font-semibold uppercase">Confidential Owner</span>
+                      <span className="font-medium text-slate-700">
+                        {formData.ownerName || formData.owner || landForm.ownerName || 'Confidential Broker Record'} 
+                        {(formData.ownerPhone || formData.ownerContact || landForm.ownerPhone) ? ` (${formData.ownerPhone || formData.ownerContact || landForm.ownerPhone})` : ''}
+                      </span>
+                    </div>
+                    <span className="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-bold">🔒 Internal Only</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="text-center pt-2">
+                <button
+                  onClick={handlePublish}
+                  disabled={isPublishing}
+                  className="px-8 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-xl shadow-emerald-600/30 transition active:scale-95 flex items-center gap-2 mx-auto disabled:opacity-50"
+                >
+                  {isPublishing ? (
+                    <>
+                      <span className="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
+                      Publishing to ERP Inventory...
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-4 h-4" />
+                      {propertyToEdit ? 'Save Property Changes' : 'Publish Listing Now'}
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           )}
 
@@ -1708,19 +2864,49 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
           <button
             onClick={() => setCurrentStep(prev => Math.max(1, prev - 1))}
             disabled={currentStep === 1}
-            className="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs disabled:opacity-40 flex items-center gap-1"
+            className="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs disabled:opacity-40 flex items-center gap-1 transition"
           >
             <ChevronLeft className="w-4 h-4" /> Previous
           </button>
 
-          {currentStep < 9 && (
-            <button
-              onClick={() => setCurrentStep(prev => Math.min(9, prev + 1))}
-              className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-1 shadow-md"
-            >
-              Next Step <ChevronRight className="w-4 h-4" />
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {currentStep < 9 ? (
+              <>
+                <button
+                  onClick={handlePublish}
+                  disabled={isPublishing}
+                  className="px-4 py-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition disabled:opacity-50"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  {propertyToEdit ? 'Save Changes' : 'Quick Publish'}
+                </button>
+                <button
+                  onClick={() => setCurrentStep(prev => Math.min(9, prev + 1))}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-1 shadow-md transition"
+                >
+                  Next Step <ChevronRight className="w-4 h-4" />
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={handlePublish}
+                disabled={isPublishing}
+                className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center gap-2 shadow-lg shadow-emerald-600/30 transition active:scale-95 disabled:opacity-50"
+              >
+                {isPublishing ? (
+                  <>
+                    <span className="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
+                    Publishing...
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-4 h-4" />
+                    {propertyToEdit ? 'Save Property Changes' : 'Publish Listing Now'}
+                  </>
+                )}
+              </button>
+            )}
+          </div>
         </div>
 
       </div>

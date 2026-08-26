@@ -8,7 +8,7 @@ import {
   FileSpreadsheet, 
   Printer, 
   Users, 
-  DollarSign, 
+  IndianRupee, 
   Target, 
   Calendar, 
   Layers,
@@ -39,7 +39,7 @@ export const ReportsAnalytics: React.FC<ReportsAnalyticsProps> = ({ currency }) 
     'Inventory' | 'Client' | 'Revenue' | 'Lead' | 'Broker' | 'PropertyType' | 'Monthly' | 'Yearly'
   >('Revenue');
 
-  const symbol = currency === 'INR' ? '₹' : currency === 'EUR' ? '€' : '$';
+  const symbol = currency === 'INR' ? '₹' : currency === 'EUR' ? '€' : '₹';
 
   // Sample Datasets for Analytics
   const revenueData = [
@@ -134,7 +134,7 @@ export const ReportsAnalytics: React.FC<ReportsAnalyticsProps> = ({ currency }) 
       {/* Tabs Row */}
       <div className="p-3 bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-x-auto flex items-center gap-1.5 custom-scrollbar">
         {[
-          { id: 'Revenue', label: 'Revenue & Commission', icon: DollarSign },
+          { id: 'Revenue', label: 'Revenue & Commission', icon: IndianRupee },
           { id: 'Inventory', label: 'Inventory Spec Summary', icon: Building2 },
           { id: 'PropertyType', label: 'Property Type Distribution', icon: PieIcon },
           { id: 'Lead', label: 'Lead Source Conversion', icon: Target },

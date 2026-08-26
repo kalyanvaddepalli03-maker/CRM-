@@ -13,23 +13,33 @@ import {
   Camera,
   MessageSquare,
   X,
-  Share2
+  Share2,
+  Mail,
+  Send,
+  SendHorizontal
 } from 'lucide-react';
 import { SiteVisit, BaseProperty } from '../../types';
+import { sendSiteVisitConfirmedEmailAlert } from '../../services/notificationService';
 
 interface SiteVisitsProps {
   siteVisits: SiteVisit[];
   properties: BaseProperty[];
   onAddVisit: (visit: SiteVisit) => void;
+  onUpdateVisit?: (visit: SiteVisit) => void;
+  onOpenEmailCenter?: () => void;
 }
 
 export const SiteVisitsManager: React.FC<SiteVisitsProps> = ({
   siteVisits,
   properties,
-  onAddVisit
+  onAddVisit,
+  onUpdateVisit,
+  onOpenEmailCenter
 }) => {
   const [showModal, setShowModal] = useState(false);
   const [selectedVisitForDetails, setSelectedVisitForDetails] = useState<SiteVisit | null>(null);
+  const [emailAlertToast, setEmailAlertToast] = useState<{ message: string; visitTitle: string } | null>(null);
+  const [sendingAlertVisitId, setSendingAlertVisitId] = useState<string | null>(null);
   
   const [form, setForm] = useState({
     propertyId: properties[0]?.id || '',
@@ -65,8 +75,45 @@ export const SiteVisitsManager: React.FC<SiteVisitsProps> = ({
         'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=600&q=80'
       ]
     };
+    
     onAddVisit(newVisit);
     setShowModal(false);
+
+    // Trigger automated email alert to sales team
+    sendSiteVisitConfirmedEmailAlert(newVisit, selProp).then(res => {
+      if (res.success) {
+        setEmailAlertToast({
+          message: `Site visit confirmation alert dispatched to Sales Team & ${newVisit.agentName}`,
+          visitTitle: newVisit.propertyTitle
+        });
+        setTimeout(() => setEmailAlertToast(null), 5000);
+      }
+    });
+  };
+
+  const handleManualSendAlert = async (visit: SiteVisit) => {
+    setSendingAlertVisitId(visit.id);
+    const selProp = properties.find(p => p.id === visit.propertyId);
+    try {
+      const res = await sendSiteVisitConfirmedEmailAlert(visit, selProp);
+      if (res.success) {
+        setEmailAlertToast({
+          message: `Walkthrough confirmation alert emailed to Sales Team for ${visit.clientName}`,
+          visitTitle: visit.propertyTitle
+        });
+        setTimeout(() => setEmailAlertToast(null), 5000);
+      }
+    } finally {
+      setSendingAlertVisitId(null);
+    }
+  };
+
+  const handleConfirmVisitStatus = (visit: SiteVisit) => {
+    const updated: SiteVisit = { ...visit, status: 'Confirmed' as any };
+    if (onUpdateVisit) {
+      onUpdateVisit(updated);
+    }
+    handleManualSendAlert(updated);
   };
 
   const handleOpenGoogleMaps = (url?: string, title?: string) => {
@@ -76,27 +123,58 @@ export const SiteVisitsManager: React.FC<SiteVisitsProps> = ({
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
+
+      {/* Automated Email Notification Toast */}
+      {emailAlertToast && (
+        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-indigo-500/40 flex items-center gap-3 animate-in slide-in-from-top-4 duration-300">
+          <div className="p-2 rounded-xl bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+            <Mail className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="text-xs font-bold text-indigo-300 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-indigo-400" />
+              Sales Team Walkthrough Alert Dispatched
+            </div>
+            <div className="text-[11px] text-slate-300">{emailAlertToast.message}</div>
+          </div>
+        </div>
+      )}
       
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-200">
-              Site Tour Scheduler
+              Site Tour Scheduler &amp; Alert Engine
             </span>
             <span className="text-xs text-slate-500 font-medium">{siteVisits.length} Walkthroughs Scheduled</span>
           </div>
           <h1 className="text-xl font-bold text-slate-900">Site Visits & Property Tours</h1>
         </div>
 
-        <button
-          onClick={() => setShowModal(true)}
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-md flex items-center gap-2 transition"
-          id="schedule-tour-btn"
-        >
-          <Plus className="w-4 h-4" />
-          Schedule Walkthrough
-        </button>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {onOpenEmailCenter && (
+            <button
+              onClick={onOpenEmailCenter}
+              className="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-bold flex items-center gap-1.5 transition active:scale-95 shadow-sm"
+              title="View Automated Email Notification Logs & Deliveries"
+              id="site-visits-email-hub-btn"
+            >
+              <Mail className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Email Alerts Hub</span>
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            </button>
+          )}
+
+          <button
+            onClick={() => setShowModal(true)}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-md flex items-center gap-2 transition active:scale-95"
+            id="schedule-tour-btn"
+          >
+            <Plus className="w-4 h-4" />
+            Schedule Walkthrough
+          </button>
+        </div>
       </div>
 
       {/* Grid of Visits */}
@@ -160,19 +238,32 @@ export const SiteVisitsManager: React.FC<SiteVisitsProps> = ({
                 </div>
 
                 {/* Actions Footer */}
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <button
-                    onClick={() => handleOpenGoogleMaps(visit.googleMapsUrl, visit.propertyTitle)}
-                    className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition"
-                    id={`visit-maps-btn-${visit.id}`}
-                  >
-                    <MapPin className="w-3.5 h-3.5 text-blue-600" />
-                    Google Maps
-                  </button>
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-1.5 flex-wrap">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => handleOpenGoogleMaps(visit.googleMapsUrl, visit.propertyTitle)}
+                      className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1 transition"
+                      id={`visit-maps-btn-${visit.id}`}
+                    >
+                      <MapPin className="w-3 h-3 text-blue-600" />
+                      Maps
+                    </button>
+
+                    <button
+                      onClick={() => handleManualSendAlert(visit)}
+                      disabled={sendingAlertVisitId === visit.id}
+                      className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs flex items-center gap-1 border border-amber-200 transition active:scale-95"
+                      title="Send automated walkthrough notification email to sales team"
+                      id={`visit-email-alert-btn-${visit.id}`}
+                    >
+                      <Mail className={`w-3 h-3 text-amber-600 ${sendingAlertVisitId === visit.id ? 'animate-pulse' : ''}`} />
+                      {sendingAlertVisitId === visit.id ? 'Sending...' : 'Email Team'}
+                    </button>
+                  </div>
 
                   <button
                     onClick={() => setSelectedVisitForDetails(visit)}
-                    className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 font-bold text-xs transition"
+                    className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 font-bold text-xs transition"
                   >
                     Photos & Specs
                   </button>

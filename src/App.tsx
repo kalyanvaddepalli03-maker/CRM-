@@ -15,6 +15,7 @@ import { ReportsAnalytics } from './components/reports/ReportsAnalytics';
 import { TasksManager } from './components/tasks/TasksManager';
 import { ERPCalendar } from './components/calendar/ERPCalendar';
 import { ERPSettings } from './components/settings/ERPSettings';
+import { EmailNotificationCenterModal } from './components/notifications/EmailNotificationCenterModal';
 
 import { 
   INITIAL_PROPERTIES, 
@@ -53,6 +54,7 @@ export function App() {
   const [preselectedPropertyForProposal, setPreselectedPropertyForProposal] = useState<BaseProperty | null>(null);
   const [isWizardOpen, setIsWizardOpen] = useState(false);
   const [editingProperty, setEditingProperty] = useState<BaseProperty | null>(null);
+  const [showEmailCenterModal, setShowEmailCenterModal] = useState(false);
 
   // Handlers
   const handleSelectProperty = (property: BaseProperty) => {
@@ -81,6 +83,7 @@ export function App() {
   };
 
   const handleSaveProperty = (savedProp: BaseProperty) => {
+    const isEdit = properties.some(p => p.id === savedProp.id);
     setProperties(prev => {
       const exists = prev.some(p => p.id === savedProp.id);
       if (exists) {
@@ -91,7 +94,29 @@ export function App() {
     if (selectedPropertyForDetail && selectedPropertyForDetail.id === savedProp.id) {
       setSelectedPropertyForDetail(savedProp);
     }
+
+    const newAct: ActivityItem = {
+      id: `act-${Date.now()}`,
+      user: userName,
+      action: isEdit ? 'Updated Property Listing' : 'Published New Property',
+      target: `${savedProp.title || savedProp.code} (${savedProp.type}) in ${savedProp.city}`,
+      time: 'Just now',
+      type: 'property'
+    };
+    setActivities(prev => [newAct, ...prev]);
+
+    const newNotif: NotificationItem = {
+      id: `notif-${Date.now()}`,
+      title: isEdit ? 'Property Updated' : 'New Property Published',
+      message: `${savedProp.title || savedProp.code} (${savedProp.type}) is now live in ERP inventory.`,
+      time: 'Just now',
+      read: false,
+      type: 'deal'
+    };
+    setNotifications(prev => [newNotif, ...prev]);
+
     setEditingProperty(null);
+    setIsWizardOpen(false);
   };
 
   const handleUpdatePropertyStatus = (propertyId: string, status: PropertyStatus) => {
@@ -114,6 +139,10 @@ export function App() {
 
   const handleAddLead = (newLead: Lead) => {
     setLeads([newLead, ...leads]);
+  };
+
+  const handleUpdateLead = (updatedLead: Lead) => {
+    setLeads(prev => prev.map(l => l.id === updatedLead.id ? updatedLead : l));
   };
 
   const handleAddSiteVisit = (visit: SiteVisit) => {
@@ -139,7 +168,13 @@ export function App() {
         currency={currency}
         setCurrency={setCurrency}
         notifications={notifications}
+        properties={properties}
+        clients={clients}
+        leads={leads}
+        onSelectProperty={handleSelectProperty}
+        onNavigateToView={(view) => setCurrentView(view)}
         onOpenAddProperty={handleOpenAddModal}
+        onOpenEmailCenter={() => setShowEmailCenterModal(true)}
         onOpenQuickAction={(action) => {
           if (action === 'add-property') handleOpenAddModal();
           else if (action === 'add-client') setCurrentView('clients');
@@ -222,7 +257,9 @@ export function App() {
               leads={leads}
               properties={properties}
               onAddLead={handleAddLead}
+              onUpdateLead={handleUpdateLead}
               currency={currency}
+              onOpenEmailCenter={() => setShowEmailCenterModal(true)}
             />
           )}
 
@@ -232,6 +269,8 @@ export function App() {
               siteVisits={siteVisits}
               properties={properties}
               onAddVisit={handleAddSiteVisit}
+              onUpdateVisit={(updated) => setSiteVisits(prev => prev.map(v => v.id === updated.id ? updated : v))}
+              onOpenEmailCenter={() => setShowEmailCenterModal(true)}
             />
           )}
 
@@ -313,6 +352,12 @@ export function App() {
         onSaveProperty={handleSaveProperty}
         currency={currency}
         propertyToEdit={editingProperty}
+      />
+
+      {/* Automated Email Notification Center & Audit Modal */}
+      <EmailNotificationCenterModal 
+        isOpen={showEmailCenterModal}
+        onClose={() => setShowEmailCenterModal(false)}
       />
 
     </div>

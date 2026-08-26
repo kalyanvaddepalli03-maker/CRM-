@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Kanban, Plus, DollarSign, Calendar, User, Building2 } from 'lucide-react';
+import { Kanban, Plus, IndianRupee, Calendar, User, Building2 } from 'lucide-react';
 import { Deal } from '../../types';
 
 interface DealsKanbanProps {
@@ -18,14 +18,9 @@ export const DealsKanban: React.FC<DealsKanbanProps> = ({
   const totalValue = deals.reduce((sum, d) => sum + d.value, 0);
 
   const formatVal = (val: number) => {
-    const symbol = currency === 'INR' ? '₹' : currency === 'EUR' ? '€' : '$';
-    if (currency === 'INR') {
-      if (val >= 10000000) return `₹${(val / 10000000).toFixed(2)} Cr`;
-      if (val >= 100000) return `₹${(val / 100000).toFixed(2)} Lakh`;
-      return `₹${val.toLocaleString('en-IN')}`;
-    }
-    if (val >= 1000000) return `${symbol}${(val / 1000000).toFixed(2)}M`;
-    return `${symbol}${val.toLocaleString()}`;
+    if (val >= 10000000) return `₹${(val / 10000000).toFixed(2)} Cr`;
+    if (val >= 100000) return `₹${(val / 100000).toFixed(2)} Lakh`;
+    return `₹${val.toLocaleString('en-IN')}`;
   };
 
   return (
@@ -64,7 +59,7 @@ export const DealsKanban: React.FC<DealsKanbanProps> = ({
                       Value: {formatVal(deal.value)}
                     </div>
                     <div className="text-[10px] text-emerald-700 font-bold">
-                      Est. Commission: {currency === 'INR' ? '₹' : '$'}{deal.commission.toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US')}
+                      Est. Commission: ₹{deal.commission.toLocaleString('en-IN')}
                     </div>
                   </div>
                 ))}

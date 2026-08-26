@@ -37,22 +37,22 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
   const [selectedPropertyIds, setSelectedPropertyIds] = useState<string[]>(
     preselectedProperty ? [preselectedProperty.id] : [properties[0]?.id].filter(Boolean)
   );
-  const [clientName, setClientName] = useState('Goldman Sachs Tech Division');
-  const [companyLogo, setCompanyLogo] = useState('https://images.unsplash.com/photo-1560179707-f14e90ef3623?auto=format&fit=crop&w=200&q=80');
-  const [companyName, setCompanyName] = useState('V ASSETRA PRIVATE LIMITED');
-  const [gstPanNumber, setGstPanNumber] = useState('GSTIN: 06AAACA1234A1Z5 | PAN: AAACA1234A');
+  const [clientName, setClientName] = useState('');
+  const [companyLogo, setCompanyLogo] = useState('');
+  const [companyName, setCompanyName] = useState('Commercial Brokerage ERP');
+  const [gstPanNumber, setGstPanNumber] = useState('');
   
-  const [proposedPrice, setProposedPrice] = useState(140);
-  const [maintenanceCharges, setMaintenanceCharges] = useState(15); // INR / Sq. ft. / Month
-  const [carParkingCharges, setCarParkingCharges] = useState(3500); // INR / Slot / Month
-  const [rentEscalation, setRentEscalation] = useState('15% Every 3 Years');
+  const [proposedPrice, setProposedPrice] = useState(0);
+  const [maintenanceCharges, setMaintenanceCharges] = useState(0); // INR / Sq. ft. / Month
+  const [carParkingCharges, setCarParkingCharges] = useState(0); // INR / Slot / Month
+  const [rentEscalation, setRentEscalation] = useState('5% Per Annum');
   const [interestFreeSecurityDepositMonths, setInterestFreeSecurityDepositMonths] = useState(6);
-  const [leaseTermYears, setLeaseTermYears] = useState(5);
-  const [lockInYears, setLockInYears] = useState(3);
-  const [availability, setAvailability] = useState('Immediate Possession');
+  const [leaseTermYears, setLeaseTermYears] = useState(3);
+  const [lockInYears, setLockInYears] = useState(1);
+  const [availability, setAvailability] = useState('Immediate');
   
-  const [fitoutRentFreeDays, setFitoutRentFreeDays] = useState(90);
-  const [specialTerms, setSpecialTerms] = useState('Includes 3 months fit-out rent free period and reserved basement parking bay.');
+  const [fitoutRentFreeDays, setFitoutRentFreeDays] = useState(30);
+  const [specialTerms, setSpecialTerms] = useState('');
   
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedDraft, setGeneratedDraft] = useState<any>(null);
@@ -383,7 +383,7 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
                 <thead>
                   <tr className="bg-slate-100 border-b border-slate-200 font-bold text-slate-700">
                     <th className="p-3">Asset & Location</th>
-                    <th className="p-3">Carpet Area</th>
+                    <th className="p-3">Offered / Carpet Area</th>
                     <th className="p-3">Asking Price</th>
                     <th className="p-3 text-right">Offered Rate</th>
                   </tr>
@@ -395,9 +395,13 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
                         <div className="font-bold">{prop.title}</div>
                         <div className="text-[10px] text-slate-500">{prop.city}, {prop.state}</div>
                       </td>
-                      <td className="p-3 text-slate-700 font-semibold">{prop.carpetAreaSqFt.toLocaleString()} sqft</td>
-                      <td className="p-3 text-slate-500">${prop.price}/sqft</td>
-                      <td className="p-3 text-right font-bold text-blue-700">${proposedPrice}/sqft</td>
+                      <td className="p-3 text-slate-700 font-semibold">
+                        {((prop.type === 'Commercial'
+                          ? (prop.superBuiltUpOfferedBuildingSqFt || prop.commercialDetails?.superBuiltUpOfferedBuildingSqFt || prop.superBuiltUpAreaSqFt || prop.carpetAreaSqFt)
+                          : prop.carpetAreaSqFt) || 0).toLocaleString()} sqft
+                      </td>
+                      <td className="p-3 text-slate-500">₹{prop.price}/sqft</td>
+                      <td className="p-3 text-right font-bold text-blue-700">₹{proposedPrice}/sqft</td>
                     </tr>
                   ))}
                 </tbody>
@@ -421,7 +425,7 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
                   </tr>
                   <tr className="bg-slate-50/60">
                     <td className="p-3 font-bold text-slate-700">Car Parking Charges (INR / Slot / Month)</td>
-                    <td className="p-3 font-extrabold text-slate-900">INR {carParkingCharges.toLocaleString()} / Slot / Month</td>
+                    <td className="p-3 font-extrabold text-slate-900">INR {(carParkingCharges || 0).toLocaleString()} / Slot / Month</td>
                   </tr>
                   <tr className="bg-white">
                     <td className="p-3 font-bold text-slate-700">Rent Escalation</td>

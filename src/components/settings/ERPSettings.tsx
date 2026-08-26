@@ -32,7 +32,7 @@ export const ERPSettings: React.FC<ERPSettingsProps> = ({
 
   // Company Profile Form State
   const [companyProfile, setCompanyProfile] = useState({
-    name: 'V Assetra Private Limited',
+    name: 'V Assetra LLP',
     logoUrl: 'https://images.unsplash.com/photo-1560179707-f14e90ef3623?auto=format&fit=crop&w=200&q=80',
     gstNumber: '36AAACV1234A1Z5',
     panNumber: 'AAACV1234A',
@@ -55,7 +55,7 @@ export const ERPSettings: React.FC<ERPSettingsProps> = ({
   const [invoicing, setInvoicing] = useState({
     taxGstRate: 18,
     paymentTermsDays: 15,
-    proposalHeader: 'V ASSETRA PRIVATE LIMITED LEASE PROPOSAL',
+    proposalHeader: 'V ASSETRA LLP LEASE PROPOSAL',
     proposalFooterTerms: 'This proposal is valid for 30 days from date of issue. Subject to board approval and executed lease deed.'
   });
 
@@ -148,8 +148,8 @@ export const ERPSettings: React.FC<ERPSettingsProps> = ({
                 onChange={e => setCurrency(e.target.value)}
                 className="w-full p-2.5 rounded-xl border border-slate-200 font-bold bg-white"
               >
-                <option value="USD">USD ($ - US Dollar)</option>
                 <option value="INR">INR (₹ - Indian Rupee / Lakhs & Crores)</option>
+                <option value="USD">USD ($ - US Dollar)</option>
                 <option value="EUR">EUR (€ - Euro Area)</option>
               </select>
             </div>

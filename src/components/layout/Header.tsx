@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { 
-  Search, 
   Bell, 
   Plus, 
   Building2, 
@@ -14,9 +13,11 @@ import {
   X,
   Sparkles,
   LogOut,
-  UserCheck
+  UserCheck,
+  Mail
 } from 'lucide-react';
-import { UserRole, NotificationItem } from '../../types';
+import { UserRole, NotificationItem, BaseProperty, Client, Lead } from '../../types';
+import { GlobalSearchBar } from './GlobalSearchBar';
 
 interface HeaderProps {
   currentRole?: UserRole;
@@ -27,8 +28,14 @@ interface HeaderProps {
   currency: string;
   setCurrency: (curr: any) => void;
   notifications?: NotificationItem[];
+  properties?: BaseProperty[];
+  clients?: Client[];
+  leads?: Lead[];
+  onSelectProperty?: (property: BaseProperty) => void;
+  onNavigateToView?: (view: string) => void;
   onOpenQuickAction?: (action: 'add-property' | 'add-client' | 'add-proposal' | 'schedule-visit') => void;
   onOpenAddProperty?: () => void;
+  onOpenEmailCenter?: () => void;
   onSearch?: (query: string) => void;
   onToggleMobileSidebar?: () => void;
   userEmail?: string;
@@ -43,8 +50,14 @@ export const Header: React.FC<HeaderProps> = ({
   currency,
   setCurrency,
   notifications = [],
+  properties,
+  clients,
+  leads,
+  onSelectProperty,
+  onNavigateToView,
   onOpenQuickAction,
   onOpenAddProperty,
+  onOpenEmailCenter,
   onSearch,
   onToggleMobileSidebar,
   userEmail = 'kalyan@vassetra.com'
@@ -53,15 +66,9 @@ export const Header: React.FC<HeaderProps> = ({
   const [showQuickMenu, setShowQuickMenu] = useState(false);
   const [showRoleMenu, setShowRoleMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
 
   const activeRole = (currentRole || userRole || 'Super Admin') as UserRole;
   const unreadCount = notifications ? notifications.filter(n => !n.read).length : 0;
-
-  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSearchQuery(e.target.value);
-    if (onSearch) onSearch(e.target.value);
-  };
 
   const handleQuickAction = (action: 'add-property' | 'add-client' | 'add-proposal' | 'schedule-visit') => {
     setShowQuickMenu(false);
@@ -82,30 +89,28 @@ export const Header: React.FC<HeaderProps> = ({
   const roles: UserRole[] = ['Super Admin', 'Senior Agent', 'Asset Manager', 'Developer', 'Client View'];
 
   return (
-    <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-30 transition-all">
+    <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30 transition-all">
       {/* Search Input & Mobile Toggle */}
-      <div className="flex items-center gap-4 flex-1">
+      <div className="flex items-center gap-3 sm:gap-4 flex-1 max-w-xl">
         <button 
           onClick={onToggleMobileSidebar}
-          className="lg:hidden p-2 rounded-lg bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200 transition"
+          className="lg:hidden p-2 rounded-lg bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200 transition flex-shrink-0"
           aria-label="Toggle Navigation"
           id="mobile-nav-toggle"
         >
           <Menu className="w-5 h-5" />
         </button>
 
-        <div className="relative w-72 sm:w-96">
-          <input 
-            type="text"
-            value={searchQuery}
-            onChange={handleSearchChange}
-            placeholder="Search properties, clients, deals..."
-            className="w-full bg-slate-100 border-none rounded-full py-2 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-[#0F172A] placeholder-slate-400 transition"
-            id="global-erp-search"
+        {/* Universal Global Search Bar */}
+        <div className="flex-1 w-full max-w-lg">
+          <GlobalSearchBar 
+            properties={properties}
+            clients={clients}
+            leads={leads}
+            currency={currency}
+            onSelectProperty={onSelectProperty}
+            onNavigateToView={onNavigateToView}
           />
-          <div className="absolute left-3.5 top-2.5 w-4 h-4 text-slate-400 pointer-events-none">
-            <Search className="w-4 h-4" />
-          </div>
         </div>
       </div>
 
@@ -120,13 +125,27 @@ export const Header: React.FC<HeaderProps> = ({
             className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs px-3 py-2 rounded-lg font-semibold border-none cursor-pointer focus:ring-2 focus:ring-blue-500 transition"
             id="currency-selector"
           >
+            <option value="INR">₹ INR (Rupees)</option>
             <option value="USD">$ USD</option>
-            <option value="INR">₹ INR</option>
             <option value="EUR">€ EUR</option>
             <option value="GBP">£ GBP</option>
             <option value="AED">AED</option>
           </select>
         </div>
+
+        {/* Automated Email Service Hub Button */}
+        {onOpenEmailCenter && (
+          <button
+            onClick={onOpenEmailCenter}
+            className="w-9 h-9 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 flex items-center justify-center relative transition border border-amber-200"
+            aria-label="Automated Email Alert Hub"
+            title="Automated Sales Email Notification Hub"
+            id="header-email-hub-btn"
+          >
+            <Mail className="w-4 h-4" />
+            <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-emerald-500 rounded-full animate-pulse border border-white" />
+          </button>
+        )}
 
         {/* Notifications */}
         <div className="relative">
@@ -143,8 +162,15 @@ export const Header: React.FC<HeaderProps> = ({
           {showNotifications && (
             <div className="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden">
               <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                <span className="font-bold text-xs text-slate-800">Notifications</span>
-                <span className="text-[10px] text-[#2563EB] font-semibold cursor-pointer">Clear</span>
+                <span className="font-bold text-xs text-slate-800">Notifications & Alerts</span>
+                {onOpenEmailCenter && (
+                  <span 
+                    onClick={() => { setShowNotifications(false); onOpenEmailCenter(); }} 
+                    className="text-[10px] text-amber-700 font-bold cursor-pointer hover:underline flex items-center gap-1"
+                  >
+                    <Mail className="w-2.5 h-2.5" /> Email Hub
+                  </span>
+                )}
               </div>
               <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 text-xs">
                 {notifications.length > 0 ? notifications.map((item) => (
@@ -153,18 +179,23 @@ export const Header: React.FC<HeaderProps> = ({
                     <p className="text-[11px] text-slate-500">{item.message}</p>
                   </div>
                 )) : (
-                  <>
-                    <div className="p-3 hover:bg-slate-50">
-                      <p className="font-semibold text-slate-800">New Site Visit Scheduled</p>
-                      <p className="text-[11px] text-slate-500">Amazon Logistics • 2:00 PM</p>
-                    </div>
-                    <div className="p-3 hover:bg-slate-50">
-                      <p className="font-semibold text-slate-800">Proposal Term Sheet Signed</p>
-                      <p className="text-[11px] text-slate-500">Stripe Inc • Cyber Towers</p>
-                    </div>
-                  </>
+                  <div className="p-6 text-center text-slate-400 text-xs">
+                    <Bell className="w-6 h-6 mx-auto mb-2 text-slate-300" />
+                    <p className="font-semibold text-slate-600">No new notifications</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">Automated lead and tour alerts will appear here</p>
+                  </div>
                 )}
               </div>
+              {onOpenEmailCenter && (
+                <div className="p-2 bg-slate-50 border-t border-slate-200 text-center">
+                  <button
+                    onClick={() => { setShowNotifications(false); onOpenEmailCenter(); }}
+                    className="text-xs font-bold text-blue-600 hover:text-blue-700"
+                  >
+                    Open Sales Email Alerts Center →
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

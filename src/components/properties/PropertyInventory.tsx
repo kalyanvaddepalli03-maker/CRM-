@@ -19,15 +19,19 @@ import {
   ExternalLink,
   Layers,
   FileSpreadsheet,
+  FileText,
   CheckSquare,
   Square,
   SlidersHorizontal,
   Pencil,
   Trash2,
-  AlertTriangle
+  AlertTriangle,
+  FileCheck,
+  ChevronDown
 } from 'lucide-react';
 import { BaseProperty, PropertyType, PropertyPurpose, PropertyStatus } from '../../types';
 import { PropertyComparisonModal } from './PropertyComparisonModal';
+import { exportPropertiesToCSV, exportPropertiesToPDF } from '../../utils/exportUtils';
 
 interface PropertyInventoryProps {
   properties: BaseProperty[];
@@ -60,10 +64,40 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
   const [developerFilter, setDeveloperFilter] = useState<string>('All');
   const [cityFilter, setCityFilter] = useState<string>('All');
 
+  // Land Specific Filters State
+  const [landCategoryFilter, setLandCategoryFilter] = useState<string>('All');
+  const [surveyNumberSearch, setSurveyNumberSearch] = useState<string>('');
+  const [areaUnitFilter, setAreaUnitFilter] = useState<string>('All');
+  const [minAreaInput, setMinAreaInput] = useState<number | ''>('');
+  const [facingFilter, setFacingFilter] = useState<string>('All');
+  const [cornerPlotFilter, setCornerPlotFilter] = useState<string>('All');
+  const [approvalFilter, setApprovalFilter] = useState<string>('All');
+  const [zoningFilter, setZoningFilter] = useState<string>('All');
+  const [minRoadWidthFt, setMinRoadWidthFt] = useState<number | ''>('');
+  const [ownerSearch, setOwnerSearch] = useState<string>('');
+
+  // Warehouse Specific Filters State
+  const [warehouseGradeFilter, setWarehouseGradeFilter] = useState<string>('All');
+  const [minWarehouseArea, setMinWarehouseArea] = useState<number | ''>('');
+  const [maxWarehouseRent, setMaxWarehouseRent] = useState<number | ''>('');
+  const [minClearHeight, setMinClearHeight] = useState<number | ''>('');
+  const [minDockDoors, setMinDockDoors] = useState<number | ''>('');
+  const [minPowerKVA, setMinPowerKVA] = useState<number | ''>('');
+  const [minFloorLoadCapacity, setMinFloorLoadCapacity] = useState<number | ''>('');
+  const [fm2FlooringFilter, setFm2FlooringFilter] = useState<string>('All');
+  const [fireNocFilter, setFireNocFilter] = useState<string>('All');
+  const [minOfficeArea, setMinOfficeArea] = useState<number | ''>('');
+  const [labourQuartersFilter, setLabourQuartersFilter] = useState<string>('All');
+  const [minTruckParking, setMinTruckParking] = useState<number | ''>('');
+  const [warehouseStatusFilter, setWarehouseStatusFilter] = useState<string>('All');
+  const [warehouseLocationSearch, setWarehouseLocationSearch] = useState<string>('');
+
   // Selected Properties for Comparison Matrix
   const [selectedPropIdsForCompare, setSelectedPropIdsForCompare] = useState<string[]>([]);
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [showExportDropdown, setShowExportDropdown] = useState(false);
+  const [exportNotification, setExportNotification] = useState<{ message: string; format: 'CSV' | 'PDF' } | null>(null);
 
   const propertyTypesList: (PropertyType | 'All')[] = [
     'All',
@@ -93,13 +127,92 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
     if (minPrice !== '' && p.price < Number(minPrice)) return false;
     if (maxPrice !== '' && p.price > Number(maxPrice)) return false;
 
+    // Land specific filtering criteria
+    if (p.type === 'Land' || selectedTypeFilter === 'Land') {
+      const ld = p.landDetails;
+      if (landCategoryFilter !== 'All' && ld) {
+        if (ld.landType !== landCategoryFilter) return false;
+      }
+      if (surveyNumberSearch && ld) {
+        if (!ld.surveyNumber?.toLowerCase().includes(surveyNumberSearch.toLowerCase())) return false;
+      }
+      if (areaUnitFilter !== 'All' && ld) {
+        if (ld.areaUnit !== areaUnitFilter) return false;
+      }
+      if (minAreaInput !== '' && ld) {
+        const totalArea = ld.totalArea || p.carpetAreaSqFt || 0;
+        if (totalArea < Number(minAreaInput)) return false;
+      }
+      if (facingFilter !== 'All' && ld) {
+        if (ld.facing !== facingFilter) return false;
+      }
+      if (cornerPlotFilter !== 'All' && ld) {
+        if (cornerPlotFilter === 'Yes' && !ld.cornerPlot) return false;
+        if (cornerPlotFilter === 'No' && ld.cornerPlot) return false;
+      }
+      if (approvalFilter !== 'All' && ld) {
+        if (approvalFilter === 'HMDA' && !ld.hmdaApproval && !ld.approvalsList?.some(a => a.toLowerCase().includes('hmda'))) return false;
+        if (approvalFilter === 'DTCP' && !ld.dtcpApproval && !ld.approvalsList?.some(a => a.toLowerCase().includes('dtcp'))) return false;
+        if (approvalFilter === 'RERA' && !ld.reraApproval && !ld.approvalsList?.some(a => a.toLowerCase().includes('rera'))) return false;
+        if (approvalFilter === 'Clear Title' && !ld.titleClear && !ld.approvalsList?.some(a => a.toLowerCase().includes('clear'))) return false;
+      }
+      if (zoningFilter !== 'All' && ld) {
+        const zoneStr = (ld.zone || ld.currentZoning || '').toLowerCase();
+        if (!zoneStr.includes(zoningFilter.toLowerCase())) return false;
+      }
+      if (minRoadWidthFt !== '' && ld) {
+        if ((ld.roadWidthFt || 0) < Number(minRoadWidthFt)) return false;
+      }
+      if (ownerSearch) {
+        const ownStr = (p.owner || ld?.ownerName || '').toLowerCase();
+        if (!ownStr.includes(ownerSearch.toLowerCase())) return false;
+      }
+    }
+
+    // Warehouse specific filtering criteria
+    if (p.type === 'Warehouse' || selectedTypeFilter === 'Warehouse' || p.warehouseDetails) {
+      const wd = p.warehouseDetails;
+      if (wd) {
+        if (warehouseGradeFilter !== 'All' && wd.warehouseGrade !== warehouseGradeFilter) return false;
+        if (minWarehouseArea !== '' && (wd.totalAreaSqFt || p.carpetAreaSqFt || 0) < Number(minWarehouseArea)) return false;
+        if (maxWarehouseRent !== '' && (wd.expectedRentPerSqFt || p.price || 0) > Number(maxWarehouseRent)) return false;
+        if (minClearHeight !== '' && (wd.clearHeightFt || 0) < Number(minClearHeight)) return false;
+        if (minDockDoors !== '' && (wd.dockOpenings || wd.dockDoors || 0) < Number(minDockDoors)) return false;
+        if (minPowerKVA !== '' && (wd.powerCapacityKVA || 0) < Number(minPowerKVA)) return false;
+        if (minFloorLoadCapacity !== '' && (wd.floorLoadCapacityTonPerSqM || 0) < Number(minFloorLoadCapacity)) return false;
+        if (fm2FlooringFilter !== 'All') {
+          const hasFm2 = wd.fm2Flooring || wd.fm2Fm3Flooring === 'FM2';
+          if (fm2FlooringFilter === 'Yes' && !hasFm2) return false;
+          if (fm2FlooringFilter === 'No' && hasFm2) return false;
+        }
+        if (fireNocFilter !== 'All') {
+          const isApproved = wd.fireNocApproved;
+          if (fireNocFilter === 'Approved' && !isApproved) return false;
+          if (fireNocFilter === 'Pending' && isApproved) return false;
+        }
+        if (minOfficeArea !== '' && (wd.officeAreaSqFt || 0) < Number(minOfficeArea)) return false;
+        if (labourQuartersFilter !== 'All') {
+          if (labourQuartersFilter === 'Yes' && !wd.labourQuarters) return false;
+          if (labourQuartersFilter === 'No' && wd.labourQuarters) return false;
+        }
+        if (minTruckParking !== '' && (wd.truckParkingSlots || 0) < Number(minTruckParking)) return false;
+        if (warehouseStatusFilter !== 'All' && wd.warehouseStatus !== warehouseStatusFilter) return false;
+        if (warehouseLocationSearch) {
+          const locStr = `${p.city} ${p.address || ''} ${wd.warehouseGrade || ''}`.toLowerCase();
+          if (!locStr.includes(warehouseLocationSearch.toLowerCase())) return false;
+        }
+      }
+    }
+
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       const matchTitle = p.title.toLowerCase().includes(q);
       const matchCode = p.code.toLowerCase().includes(q);
       const matchCity = p.city.toLowerCase().includes(q);
       const matchDev = p.developer.toLowerCase().includes(q);
-      if (!matchTitle && !matchCode && !matchCity && !matchDev) return false;
+      const matchSurvey = p.landDetails?.surveyNumber?.toLowerCase().includes(q);
+      const matchLandType = p.landDetails?.landType?.toLowerCase().includes(q);
+      if (!matchTitle && !matchCode && !matchCity && !matchDev && !matchSurvey && !matchLandType) return false;
     }
 
     return true;
@@ -120,53 +233,62 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
 
   const selectedPropertiesForCompare = properties.filter(p => selectedPropIdsForCompare.includes(p.id));
 
-  const exportToCSV = () => {
-    const headers = ['Property Code', 'Title', 'Type', 'Purpose', 'Status', 'Price', 'City', 'Carpet Area (sqft)', 'Developer'];
-    const rows = filteredProperties.map(p => [
-      p.code,
-      `"${p.title.replace(/"/g, '""')}"`,
-      p.type,
-      p.purpose,
-      p.status,
-      p.price,
-      p.city,
-      p.carpetAreaSqFt,
-      `"${p.developer.replace(/"/g, '""')}"`
-    ]);
+  const handleExportCSV = (scope: 'filtered' | 'all') => {
+    const list = scope === 'filtered' ? filteredProperties : properties;
+    const label = scope === 'filtered' ? `${selectedTypeFilter} (Filtered)` : 'All Inventory';
+    exportPropertiesToCSV(list, label);
+    setShowExportDropdown(false);
+    setExportNotification({
+      message: `Exported ${list.length} properties to CSV spreadsheet.`,
+      format: 'CSV'
+    });
+    setTimeout(() => setExportNotification(null), 4000);
+  };
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `ERP_Property_Inventory_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleExportPDF = (scope: 'filtered' | 'all') => {
+    const list = scope === 'filtered' ? filteredProperties : properties;
+    const label = scope === 'filtered' ? `${selectedTypeFilter} (Filtered)` : 'All Inventory';
+    exportPropertiesToPDF(list, label);
+    setShowExportDropdown(false);
+    setExportNotification({
+      message: `Generated official PDF audit report for ${list.length} properties.`,
+      format: 'PDF'
+    });
+    setTimeout(() => setExportNotification(null), 4000);
   };
 
   const formatPrice = (val: number, unit: string) => {
-    const symbol = currency === 'INR' ? '₹' : currency === 'EUR' ? '€' : '$';
     if (unit === 'sqft') {
-      return `${symbol}${val.toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US')}/sqft`;
+      return `₹${val.toLocaleString('en-IN')}/sqft`;
     }
-    if (currency === 'INR') {
-      if (val >= 10000000) {
-        return `₹${(val / 10000000).toFixed(2)} Cr`;
-      }
-      if (val >= 100000) {
-        return `₹${(val / 100000).toFixed(2)} Lakh`;
-      }
-      return `₹${val.toLocaleString('en-IN')}`;
+    if (val >= 10000000) {
+      return `₹${(val / 10000000).toFixed(2)} Cr`;
     }
-    if (val >= 1000000) {
-      return `${symbol}${(val / 1000000).toFixed(2)}M`;
+    if (val >= 100000) {
+      return `₹${(val / 100000).toFixed(2)} Lakh`;
     }
-    return `${symbol}${val.toLocaleString()}`;
+    return `₹${val.toLocaleString('en-IN')}`;
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-6 animate-in fade-in duration-300 relative">
       
+      {/* Export Notification Toast */}
+      {exportNotification && (
+        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-3 animate-in slide-in-from-top-4 duration-300">
+          <div className={`p-2 rounded-xl ${exportNotification.format === 'PDF' ? 'bg-rose-500/20 text-rose-400' : 'bg-emerald-500/20 text-emerald-400'}`}>
+            {exportNotification.format === 'PDF' ? <FileText className="w-5 h-5" /> : <FileSpreadsheet className="w-5 h-5" />}
+          </div>
+          <div>
+            <div className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              {exportNotification.format} Export Downloaded
+            </div>
+            <div className="text-[11px] text-slate-400">{exportNotification.message}</div>
+          </div>
+        </div>
+      )}
+
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
         <div>
@@ -178,7 +300,7 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
               Showing {filteredProperties.length} of {properties.length} Assets
             </span>
           </div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Property Management & Spec Sheets</h1>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Property Management &amp; Spec Sheets</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -193,14 +315,78 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
             </button>
           )}
 
-          <button
-            onClick={exportToCSV}
-            className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-2 transition"
-            id="export-csv-btn"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-            Export CSV
-          </button>
+          {/* Export Dropdown Menu */}
+          <div className="relative">
+            <button
+              onClick={() => setShowExportDropdown(!showExportDropdown)}
+              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-2 transition border border-slate-200/80"
+              id="export-inventory-menu-btn"
+            >
+              <Download className="w-4 h-4 text-blue-600" />
+              Export
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showExportDropdown ? 'rotate-180' : ''}`} />
+            </button>
+
+            {showExportDropdown && (
+              <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-2xl border border-slate-200 p-2 z-40 animate-in fade-in zoom-in-95 duration-150">
+                <div className="px-3 py-2 border-b border-slate-100">
+                  <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block">Offline Audit &amp; Reporting</span>
+                  <span className="text-xs font-bold text-slate-800">Export Property Inventory</span>
+                </div>
+
+                <div className="py-1 space-y-1">
+                  {/* CSV Export Options */}
+                  <div className="px-2 pt-1 pb-0.5 text-[10px] font-bold text-slate-500 uppercase">Spreadsheet (CSV)</div>
+                  <button
+                    onClick={() => handleExportCSV('filtered')}
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-emerald-50 text-slate-700 hover:text-emerald-900 text-xs font-semibold flex items-center justify-between transition group"
+                  >
+                    <span className="flex items-center gap-2">
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                      Filtered ({filteredProperties.length})
+                    </span>
+                    <span className="text-[10px] bg-slate-100 group-hover:bg-emerald-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">.csv</span>
+                  </button>
+
+                  <button
+                    onClick={() => handleExportCSV('all')}
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-emerald-50 text-slate-700 hover:text-emerald-900 text-xs font-semibold flex items-center justify-between transition group"
+                  >
+                    <span className="flex items-center gap-2">
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                      All Inventory ({properties.length})
+                    </span>
+                    <span className="text-[10px] bg-slate-100 group-hover:bg-emerald-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">.csv</span>
+                  </button>
+
+                  {/* PDF Export Options */}
+                  <div className="px-2 pt-2 pb-0.5 text-[10px] font-bold text-slate-500 uppercase border-t border-slate-100">Executive PDF Audit Report</div>
+                  <button
+                    onClick={() => handleExportPDF('filtered')}
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50 text-slate-700 hover:text-rose-900 text-xs font-semibold flex items-center justify-between transition group"
+                  >
+                    <span className="flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-rose-600" />
+                      Filtered Audit ({filteredProperties.length})
+                    </span>
+                    <span className="text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded font-bold">PDF</span>
+                  </button>
+
+                  <button
+                    onClick={() => handleExportPDF('all')}
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50 text-slate-700 hover:text-rose-900 text-xs font-semibold flex items-center justify-between transition group"
+                  >
+                    <span className="flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-rose-600" />
+                      Full Master Audit ({properties.length})
+                    </span>
+                    <span className="text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded font-bold">PDF</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           <button
             onClick={onOpenAddModal}
             className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center gap-2 shadow-md shadow-blue-600/20 transition active:scale-95"
@@ -287,7 +473,19 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
 
           {/* Grid / Table Toggle */}
           <div className="flex items-center justify-end gap-1">
-            <span className="text-xs text-slate-500 font-medium mr-2">View:</span>
+            <button
+              type="button"
+              onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border ${
+                showAdvancedFilters || selectedTypeFilter === 'Land'
+                  ? 'bg-green-50 text-green-800 border-green-300'
+                  : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+              }`}
+            >
+              <Filter className="w-3.5 h-3.5" />
+              {selectedTypeFilter === 'Land' ? 'Land Filters' : 'More Filters'}
+            </button>
+            <span className="text-xs text-slate-500 font-medium ml-2 mr-1">View:</span>
             <button
               onClick={() => setViewMode('grid')}
               className={`p-2 rounded-xl transition ${viewMode === 'grid' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
@@ -308,10 +506,437 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
 
         </div>
 
+        {/* LAND SPECIFIC ADVANCED SEARCH FILTER PANEL */}
+        {(selectedTypeFilter === 'Land' || showAdvancedFilters) && (
+          <div className="p-4 rounded-xl bg-green-50/70 border border-green-200 space-y-3 animate-in fade-in duration-200 text-xs">
+            <div className="flex items-center justify-between border-b border-green-200/80 pb-2">
+              <div className="flex items-center gap-2">
+                <LandPlot className="w-4 h-4 text-green-700" />
+                <h4 className="font-bold text-green-900 text-xs">Land Category & Spec Search Filters</h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setLandCategoryFilter('All');
+                  setSurveyNumberSearch('');
+                  setAreaUnitFilter('All');
+                  setMinAreaInput('');
+                  setFacingFilter('All');
+                  setCornerPlotFilter('All');
+                  setApprovalFilter('All');
+                  setZoningFilter('All');
+                  setMinRoadWidthFt('');
+                  setOwnerSearch('');
+                }}
+                className="text-[11px] font-bold text-green-700 hover:underline"
+              >
+                Reset Land Filters
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
+              {/* Land Type Category */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Land Type</label>
+                <select
+                  value={landCategoryFilter}
+                  onChange={(e) => setLandCategoryFilter(e.target.value)}
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-green-300 font-semibold"
+                >
+                  <option value="All">All Land Types</option>
+                  <option value="Residential Land">Residential Land</option>
+                  <option value="Commercial Land">Commercial Land</option>
+                  <option value="Industrial Land">Industrial Land</option>
+                  <option value="Agricultural Land">Agricultural Land</option>
+                  <option value="Farm Land">Farm Land</option>
+                  <option value="Warehouse Development Land">Warehouse Dev Land</option>
+                  <option value="Mixed Use Land">Mixed Use Land</option>
+                  <option value="Institutional Land">Institutional Land</option>
+                  <option value="Hotel Land">Hotel Land</option>
+                  <option value="Hospital Land">Hospital Land</option>
+                  <option value="School / Educational Land">School Land</option>
+                  <option value="Investment Land">Investment Land</option>
+                </select>
+              </div>
+
+              {/* Survey Number */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Survey Number</label>
+                <input
+                  type="text"
+                  value={surveyNumberSearch}
+                  onChange={(e) => setSurveyNumberSearch(e.target.value)}
+                  placeholder="e.g. 402/1A, 188"
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-green-300 font-medium"
+                />
+              </div>
+
+              {/* Area Unit & Min Area */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Area Unit</label>
+                <select
+                  value={areaUnitFilter}
+                  onChange={(e) => setAreaUnitFilter(e.target.value)}
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-green-300 font-medium"
+                >
+                  <option value="All">All Area Units</option>
+                  <option value="Acres">Acres</option>
+                  <option value="Square Yard">Square Yard</option>
+                  <option value="Square Feet">Square Feet</option>
+                  <option value="Guntha">Guntha</option>
+                  <option value="Hectares">Hectares</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Min Total Area</label>
+                <input
+                  type="number"
+                  value={minAreaInput}
+                  onChange={(e) => setMinAreaInput(e.target.value ? Number(e.target.value) : '')}
+                  placeholder="Min Area"
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-green-300 font-medium"
+                />
+              </div>
+
+              {/* Facing */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Facing Direction</label>
+                <select
+                  value={facingFilter}
+                  onChange={(e) => setFacingFilter(e.target.value)}
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-green-300 font-medium"
+                >
+                  <option value="All">All Facings</option>
+                  <option value="East">East</option>
+                  <option value="West">West</option>
+                  <option value="North">North</option>
+                  <option value="South">South</option>
+                  <option value="North-East">North-East</option>
+                  <option value="South-East">South-East</option>
+                  <option value="North-West">North-West</option>
+                  <option value="South-West">South-West</option>
+                </select>
+              </div>
+
+              {/* Corner Plot */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Corner Plot</label>
+                <select
+                  value={cornerPlotFilter}
+                  onChange={(e) => setCornerPlotFilter(e.target.value)}
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-green-300 font-medium"
+                >
+                  <option value="All">All</option>
+                  <option value="Yes">Yes (Corner Plot)</option>
+                  <option value="No">No</option>
+                </select>
+              </div>
+
+              {/* Approvals */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Approval Status</label>
+                <select
+                  value={approvalFilter}
+                  onChange={(e) => setApprovalFilter(e.target.value)}
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-green-300 font-medium"
+                >
+                  <option value="All">All Approvals</option>
+                  <option value="HMDA">HMDA Approved</option>
+                  <option value="DTCP">DTCP Approved</option>
+                  <option value="RERA">RERA Approved</option>
+                  <option value="Clear Title">Clear Title</option>
+                </select>
+              </div>
+
+              {/* Zoning */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Zoning Classification</label>
+                <select
+                  value={zoningFilter}
+                  onChange={(e) => setZoningFilter(e.target.value)}
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-green-300 font-medium"
+                >
+                  <option value="All">All Zones</option>
+                  <option value="Commercial">Commercial Zone</option>
+                  <option value="Industrial">Industrial Zone</option>
+                  <option value="Agriculture">Agricultural Zone</option>
+                  <option value="Residential">Residential Zone</option>
+                </select>
+              </div>
+
+              {/* Min Road Width */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Road Width (Min Ft)</label>
+                <input
+                  type="number"
+                  value={minRoadWidthFt}
+                  onChange={(e) => setMinRoadWidthFt(e.target.value ? Number(e.target.value) : '')}
+                  placeholder="e.g. 60 or 100 Ft"
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-green-300 font-medium"
+                />
+              </div>
+
+              {/* Owner Search */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Owner / Entity</label>
+                <input
+                  type="text"
+                  value={ownerSearch}
+                  onChange={(e) => setOwnerSearch(e.target.value)}
+                  placeholder="Owner / Trust name"
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-green-300 font-medium"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* WAREHOUSE SPECIFIC ADVANCED SEARCH FILTER PANEL */}
+        {(selectedTypeFilter === 'Warehouse' || showAdvancedFilters) && (
+          <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200 space-y-3 animate-in fade-in duration-200 text-xs">
+            <div className="flex items-center justify-between border-b border-amber-200/80 pb-2">
+              <div className="flex items-center gap-2">
+                <Warehouse className="w-4 h-4 text-amber-700" />
+                <h4 className="font-bold text-amber-900 text-xs">Warehouse Industrial Search Filters</h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setWarehouseGradeFilter('All');
+                  setMinWarehouseArea('');
+                  setMaxWarehouseRent('');
+                  setMinClearHeight('');
+                  setMinDockDoors('');
+                  setMinPowerKVA('');
+                  setMinFloorLoadCapacity('');
+                  setFm2FlooringFilter('All');
+                  setFireNocFilter('All');
+                  setMinOfficeArea('');
+                  setLabourQuartersFilter('All');
+                  setMinTruckParking('');
+                  setWarehouseStatusFilter('All');
+                  setWarehouseLocationSearch('');
+                }}
+                className="text-[11px] font-bold text-amber-800 hover:underline"
+              >
+                Reset Warehouse Filters
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
+              {/* Grade */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Warehouse Grade</label>
+                <select
+                  value={warehouseGradeFilter}
+                  onChange={(e) => setWarehouseGradeFilter(e.target.value)}
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-amber-300 font-bold text-amber-900"
+                >
+                  <option value="All">All Grades</option>
+                  <option value="Grade A">Grade A Warehouse</option>
+                  <option value="Grade B">Grade B Warehouse</option>
+                  <option value="Grade C">Grade C Warehouse</option>
+                </select>
+              </div>
+
+              {/* Area */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Min Area (Sq.ft)</label>
+                <input
+                  type="number"
+                  value={minWarehouseArea}
+                  onChange={(e) => setMinWarehouseArea(e.target.value ? Number(e.target.value) : '')}
+                  placeholder="e.g. 50000"
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-amber-300 font-medium"
+                />
+              </div>
+
+              {/* Rent */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Max Rent (₹/Sq.ft)</label>
+                <input
+                  type="number"
+                  value={maxWarehouseRent}
+                  onChange={(e) => setMaxWarehouseRent(e.target.value ? Number(e.target.value) : '')}
+                  placeholder="e.g. 30"
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-amber-300 font-medium"
+                />
+              </div>
+
+              {/* Clear Height */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Min Clear Height (Ft)</label>
+                <input
+                  type="number"
+                  value={minClearHeight}
+                  onChange={(e) => setMinClearHeight(e.target.value ? Number(e.target.value) : '')}
+                  placeholder="e.g. 32"
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-amber-300 font-medium"
+                />
+              </div>
+
+              {/* Dock Doors */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Min Dock Doors</label>
+                <input
+                  type="number"
+                  value={minDockDoors}
+                  onChange={(e) => setMinDockDoors(e.target.value ? Number(e.target.value) : '')}
+                  placeholder="e.g. 8"
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-amber-300 font-medium"
+                />
+              </div>
+
+              {/* Power */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Min Power (KVA)</label>
+                <input
+                  type="number"
+                  value={minPowerKVA}
+                  onChange={(e) => setMinPowerKVA(e.target.value ? Number(e.target.value) : '')}
+                  placeholder="e.g. 500"
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-amber-300 font-medium"
+                />
+              </div>
+
+              {/* Floor Load */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Min Floor Load (Ton/Sqm)</label>
+                <input
+                  type="number"
+                  value={minFloorLoadCapacity}
+                  onChange={(e) => setMinFloorLoadCapacity(e.target.value ? Number(e.target.value) : '')}
+                  placeholder="e.g. 6"
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-amber-300 font-medium"
+                />
+              </div>
+
+              {/* FM2 Flooring */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">FM2 Flooring</label>
+                <select
+                  value={fm2FlooringFilter}
+                  onChange={(e) => setFm2FlooringFilter(e.target.value)}
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-amber-300 font-medium"
+                >
+                  <option value="All">All Types</option>
+                  <option value="Yes">FM2 Flooring Only</option>
+                  <option value="No">Standard / None</option>
+                </select>
+              </div>
+
+              {/* Fire NOC */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Fire NOC Status</label>
+                <select
+                  value={fireNocFilter}
+                  onChange={(e) => setFireNocFilter(e.target.value)}
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-amber-300 font-medium"
+                >
+                  <option value="All">All Statuses</option>
+                  <option value="Approved">Fire NOC Approved</option>
+                  <option value="Pending">Pending / None</option>
+                </select>
+              </div>
+
+              {/* Office Area */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Min Office Area (Sq.ft)</label>
+                <input
+                  type="number"
+                  value={minOfficeArea}
+                  onChange={(e) => setMinOfficeArea(e.target.value ? Number(e.target.value) : '')}
+                  placeholder="e.g. 1000"
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-amber-300 font-medium"
+                />
+              </div>
+
+              {/* Labour Quarters */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Labour Quarters</label>
+                <select
+                  value={labourQuartersFilter}
+                  onChange={(e) => setLabourQuartersFilter(e.target.value)}
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-amber-300 font-medium"
+                >
+                  <option value="All">All</option>
+                  <option value="Yes">Labour Quarters Onsite</option>
+                  <option value="No">Not Available</option>
+                </select>
+              </div>
+
+              {/* Truck Parking */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Min Truck Parking Slots</label>
+                <input
+                  type="number"
+                  value={minTruckParking}
+                  onChange={(e) => setMinTruckParking(e.target.value ? Number(e.target.value) : '')}
+                  placeholder="e.g. 10"
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-amber-300 font-medium"
+                />
+              </div>
+
+              {/* Availability / Status */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Availability Status</label>
+                <select
+                  value={warehouseStatusFilter}
+                  onChange={(e) => setWarehouseStatusFilter(e.target.value)}
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-amber-300 font-medium"
+                >
+                  <option value="All">All Availability</option>
+                  <option value="Ready to Occupy">Ready to Occupy</option>
+                  <option value="Under Construction">Under Construction</option>
+                  <option value="Built to Suit">Built to Suit (BTS)</option>
+                  <option value="Pre-Leased">Pre-Leased</option>
+                </select>
+              </div>
+
+              {/* Location */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1 text-[11px]">Location / Industrial Park</label>
+                <input
+                  type="text"
+                  value={warehouseLocationSearch}
+                  onChange={(e) => setWarehouseLocationSearch(e.target.value)}
+                  placeholder="e.g. Shamshabad, Bhiwandi"
+                  className="w-full bg-white text-slate-800 text-xs p-2 rounded-lg border border-amber-300 font-medium"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
       </div>
 
-      {/* Grid Mode */}
-      {viewMode === 'grid' ? (
+      {/* Main Content Area: Grid / Table / Empty */}
+      {filteredProperties.length === 0 ? (
+        <div className="p-12 text-center bg-white rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+          <div className="w-14 h-14 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+            <Building2 className="w-7 h-7" />
+          </div>
+          <h3 className="text-base font-bold text-slate-800">
+            {searchQuery || selectedTypeFilter !== 'All' || purposeFilter !== 'All' || statusFilter !== 'All'
+              ? 'No properties found matching your filter'
+              : 'No Property Listings in Inventory Yet'}
+          </h3>
+          <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+            {searchQuery || selectedTypeFilter !== 'All' || purposeFilter !== 'All' || statusFilter !== 'All'
+              ? 'Try resetting your search query or setting type and status filters to "All".'
+              : 'Get started by adding your first commercial, warehouse, retail, or land property using the ERP Property Wizard.'}
+          </p>
+          <div className="pt-2">
+            <button
+              onClick={onOpenAddModal}
+              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-2 shadow-lg shadow-blue-600/20 transition active:scale-95"
+            >
+              <Plus className="w-4 h-4" /> Add First Property Listing
+            </button>
+          </div>
+        </div>
+      ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredProperties.map((prop) => (
             <div
@@ -328,13 +953,18 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
                   />
                   
                   {/* Top Badges */}
-                  <div className="absolute top-3 left-3 flex gap-2">
+                  <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 max-w-[80%]">
                     <span className="px-2.5 py-1 rounded-lg bg-slate-900/90 backdrop-blur-md text-white text-[11px] font-bold shadow-md">
-                      {prop.type}
+                      {prop.type === 'Land' && prop.landDetails?.landType ? prop.landDetails.landType : prop.type}
                     </span>
                     <span className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-bold shadow-md">
                       {prop.purpose}
                     </span>
+                    {(prop.landDetails?.isFeatured || prop.landDetails?.highlights?.includes('Featured')) && (
+                      <span className="px-2 py-1 rounded-lg bg-amber-500 text-slate-950 text-[10px] font-extrabold shadow-md flex items-center gap-1">
+                        ★ Featured
+                      </span>
+                    )}
                   </div>
 
                   <div className="absolute top-3 right-3">
@@ -355,9 +985,16 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
                     <span className="px-2 py-0.5 rounded bg-black/60 text-slate-200 text-[10px] font-mono">
                       {prop.code}
                     </span>
-                    <span className="px-3 py-1 rounded-xl bg-slate-900/95 text-amber-400 font-extrabold text-sm shadow-lg">
-                      {formatPrice(prop.price, prop.priceUnit)}
-                    </span>
+                    <div className="text-right">
+                      <span className="px-3 py-1 rounded-xl bg-slate-900/95 text-amber-400 font-extrabold text-sm shadow-lg block">
+                        {formatPrice(prop.price, prop.priceUnit)}
+                      </span>
+                      {prop.landDetails?.pricePerAcre && (
+                        <span className="text-[9px] font-bold text-amber-200 bg-black/70 px-1.5 py-0.5 rounded mt-0.5 inline-block">
+                          ₹{(prop.landDetails.pricePerAcre / 100000).toFixed(1)} Lakh / Acre
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -368,17 +1005,29 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
 
                   <p className="text-xs text-slate-500 flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    {prop.address}, {prop.city}
+                    {prop.landDetails?.surveyNumber ? `Survey ${prop.landDetails.surveyNumber}, ` : ''}{prop.address}, {prop.city}
                   </p>
 
                   <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-slate-600 mt-2">
                     <div>
-                      <span className="text-slate-400 font-medium block text-[10px]">Carpet Area</span>
-                      <span className="font-bold text-slate-800">{prop.carpetAreaSqFt.toLocaleString()} sqft</span>
+                      <span className="text-slate-400 font-medium block text-[10px]">
+                        {prop.type === 'Land' ? 'Land Extent / Area' : prop.type === 'Commercial' ? 'Super Built Up Offered' : 'Carpet Area'}
+                      </span>
+                      <span className="font-bold text-slate-800">
+                        {prop.type === 'Land' && prop.landDetails?.totalArea 
+                          ? `${prop.landDetails.totalArea} ${prop.landDetails.areaUnit || 'Acres'}`
+                          : `${((prop.type === 'Commercial' 
+                            ? (prop.superBuiltUpOfferedBuildingSqFt || prop.commercialDetails?.superBuiltUpOfferedBuildingSqFt || prop.superBuiltUpAreaSqFt || prop.carpetAreaSqFt)
+                            : prop.carpetAreaSqFt) || 0).toLocaleString()} sqft`}
+                      </span>
                     </div>
                     <div>
-                      <span className="text-slate-400 font-medium block text-[10px]">Developer</span>
-                      <span className="font-bold text-slate-800 truncate block">{prop.developer}</span>
+                      <span className="text-slate-400 font-medium block text-[10px]">{prop.type === 'Land' ? 'Facing & Road' : 'Developer'}</span>
+                      <span className="font-bold text-slate-800 truncate block">
+                        {prop.type === 'Land' && prop.landDetails 
+                          ? `${prop.landDetails.facing || 'East'} | ${prop.landDetails.roadWidthFt || 60}ft Rd` 
+                          : prop.developer}
+                      </span>
                     </div>
                   </div>
 
@@ -402,9 +1051,17 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
                     </div>
                   )}
                   {prop.landDetails && (
-                    <div className="text-[10px] text-green-800 bg-green-50 px-2.5 py-1 rounded-lg font-bold flex items-center justify-between">
-                      <span>Survey: {prop.landDetails.surveyNumber}</span>
-                      <span>FSI: {prop.landDetails.fsiRatio}</span>
+                    <div className="text-[10px] text-green-900 bg-green-50/90 border border-green-200/80 px-2.5 py-1.5 rounded-lg font-bold space-y-1">
+                      <div className="flex items-center justify-between text-green-800">
+                        <span>Survey: {prop.landDetails.surveyNumber}</span>
+                        <span>{prop.landDetails.zone || 'Commercial Zone'}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1 text-[9px]">
+                        {prop.landDetails.hmdaApproval && <span className="bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-extrabold">HMDA</span>}
+                        {prop.landDetails.dtcpApproval && <span className="bg-teal-100 text-teal-800 px-1.5 py-0.5 rounded font-extrabold">DTCP</span>}
+                        {prop.landDetails.titleClear && <span className="bg-green-100 text-green-800 px-1.5 py-0.5 rounded font-extrabold">Clear Title</span>}
+                        {prop.landDetails.cornerPlot && <span className="bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded font-extrabold">Corner Plot</span>}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -454,7 +1111,7 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
                   <th className="p-3.5 pl-5">Property Code & Title</th>
                   <th className="p-3.5">Type & Purpose</th>
                   <th className="p-3.5">Location</th>
-                  <th className="p-3.5">Carpet Area</th>
+                  <th className="p-3.5">Area (Offered / Carpet)</th>
                   <th className="p-3.5">Rate / Price</th>
                   <th className="p-3.5">Status</th>
                   <th className="p-3.5 text-right pr-5">Action</th>
@@ -473,15 +1130,23 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
                       <div className="text-[10px] text-slate-500">By {prop.developer}</div>
                     </td>
                     <td className="p-3.5">
-                      <div className="font-semibold text-slate-800">{prop.type}</div>
+                      <div className="font-semibold text-slate-800">
+                        {prop.type === 'Land' && prop.landDetails?.landType ? prop.landDetails.landType : prop.type}
+                      </div>
                       <div className="text-[10px] text-blue-600 font-bold">{prop.purpose}</div>
                     </td>
                     <td className="p-3.5">
                       <div className="text-slate-800 font-medium">{prop.city}</div>
-                      <div className="text-[10px] text-slate-400">{prop.state}</div>
+                      <div className="text-[10px] text-slate-400">
+                        {prop.landDetails?.surveyNumber ? `Survey ${prop.landDetails.surveyNumber}` : prop.state}
+                      </div>
                     </td>
                     <td className="p-3.5 font-bold text-slate-900">
-                      {prop.carpetAreaSqFt.toLocaleString()} sqft
+                      {prop.type === 'Land' && prop.landDetails?.totalArea 
+                        ? `${prop.landDetails.totalArea} ${prop.landDetails.areaUnit || 'Acres'}`
+                        : `${((prop.type === 'Commercial'
+                          ? (prop.superBuiltUpOfferedBuildingSqFt || prop.commercialDetails?.superBuiltUpOfferedBuildingSqFt || prop.superBuiltUpAreaSqFt || prop.carpetAreaSqFt)
+                          : prop.carpetAreaSqFt) || 0).toLocaleString()} sqft`}
                     </td>
                     <td className="p-3.5 font-extrabold text-blue-700">
                       {formatPrice(prop.price, prop.priceUnit)}
@@ -532,32 +1197,6 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
                 ))}
               </tbody>
             </table>
-          </div>
-        </div>
-      )}
-
-      {filteredProperties.length === 0 && (
-        <div className="p-12 text-center bg-white rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
-          <div className="w-14 h-14 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
-            <Building2 className="w-7 h-7" />
-          </div>
-          <h3 className="text-base font-bold text-slate-800">
-            {searchQuery || selectedTypeFilter !== 'All' || purposeFilter !== 'All' || statusFilter !== 'All'
-              ? 'No properties found matching your filter'
-              : 'No Property Listings in Inventory Yet'}
-          </h3>
-          <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-            {searchQuery || selectedTypeFilter !== 'All' || purposeFilter !== 'All' || statusFilter !== 'All'
-              ? 'Try resetting your search query or setting type and status filters to "All".'
-              : 'Get started by adding your first commercial, warehouse, retail, or land property using the ERP Property Wizard.'}
-          </p>
-          <div className="pt-2">
-            <button
-              onClick={onOpenAddModal}
-              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-2 shadow-lg shadow-blue-600/20 transition active:scale-95"
-            >
-              <Plus className="w-4 h-4" /> Add First Property Listing
-            </button>
           </div>
         </div>
       )}

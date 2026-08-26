@@ -33,7 +33,7 @@ export async function runAIMatchmaker(lead: any, properties: any[]) {
     console.warn('AI matchmaker fallback:', err);
     return {
       leadScore: 88,
-      matchReasoning: `Lead has strong budget match ($${lead.budget?.toLocaleString()}) for ${lead.interestedType} inventory.`,
+      matchReasoning: `Lead has strong budget match (₹${lead.budget?.toLocaleString('en-IN')}) for ${lead.interestedType} inventory.`,
       topMatchingPropertyIds: properties.slice(0, 2).map(p => p.id),
       recommendedPitch: 'Emphasize floor efficiency, clear height, and immediate possession availability during the introductory meeting.'
     };
@@ -61,7 +61,7 @@ export async function generateAIProposal(data: {
     console.warn('AI proposal fallback:', err);
     return {
       coverLetter: `Dear ${data.clientName} Executive Board,\n\nWe are pleased to submit our formal commercial proposal for ${data.propertyTitle}. Based on your operational specifications, this site represents an unmatched fit in technical capabilities, location advantage, and commercial flexibility.\n\nWe look forward to executing the term sheet upon your review.`,
-      executiveSummary: `• Proposed Financial Rate: $${data.proposedPrice} per unit\n• Escalation: 5% annual review\n• Fit-out Period: 90 days rent-free allowance\n• Special Condition: ${data.specialTerms || 'Standard corporate terms apply'}`,
+      executiveSummary: `• Proposed Financial Rate: ₹${data.proposedPrice} per unit\n• Escalation: 5% annual review\n• Fit-out Period: 90 days rent-free allowance\n• Special Condition: ${data.specialTerms || 'Standard corporate terms apply'}`,
       nextSteps: 'Please execute the attached formal Term Sheet and return a signed copy to initiate legal title verification and lease drafting.'
     };
   }

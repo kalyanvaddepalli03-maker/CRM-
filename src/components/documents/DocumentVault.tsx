@@ -65,27 +65,49 @@ export const DocumentVault: React.FC<DocumentVaultProps> = ({
         ))}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filtered.map(doc => (
-          <div key={doc.id} className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="p-3 rounded-2xl bg-blue-50 text-blue-600 font-bold">
-                <FileText className="w-6 h-6" />
+      {filtered.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filtered.map(doc => (
+            <div key={doc.id} className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="p-3 rounded-2xl bg-blue-50 text-blue-600 font-bold">
+                  <FileText className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-xs text-slate-900 line-clamp-1">{doc.title}</h3>
+                  <p className="text-[10px] text-slate-400">{doc.category} • {doc.fileSize} • {doc.uploadDate}</p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-bold text-xs text-slate-900 line-clamp-1">{doc.title}</h3>
-                <p className="text-[10px] text-slate-400">{doc.category} • {doc.fileSize} • {doc.uploadDate}</p>
-              </div>
+              <button 
+                onClick={() => alert(`Downloading ${doc.title}...`)}
+                className="p-2 rounded-xl bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-slate-600 transition"
+              >
+                <Download className="w-4 h-4" />
+              </button>
             </div>
-            <button 
-              onClick={() => alert(`Downloading ${doc.title}...`)}
-              className="p-2 rounded-xl bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-slate-600 transition"
+          ))}
+        </div>
+      ) : (
+        <div className="p-12 text-center bg-white rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+          <div className="w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
+            <FileText className="w-7 h-7" />
+          </div>
+          <h3 className="text-base font-bold text-slate-800">
+            {activeCategory !== 'All' ? `No ${activeCategory} files found` : 'No Documents Uploaded Yet'}
+          </h3>
+          <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+            Store property brochures, sanctioned plans, NOCs, clear title deeds, and signed lease agreements.
+          </p>
+          <div className="pt-2">
+            <button
+              onClick={() => setShowUpload(true)}
+              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-2 shadow-lg shadow-blue-600/20 transition"
             >
-              <Download className="w-4 h-4" />
+              <UploadCloud className="w-4 h-4" /> Upload First Document
             </button>
           </div>
-        ))}
-      </div>
+        </div>
+      )}
 
       {showUpload && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">

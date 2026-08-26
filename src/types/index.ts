@@ -30,6 +30,12 @@ export interface BaseProperty {
   developer: string;
   owner: string;
   ownerContact?: string;
+  ownerName?: string;
+  ownerPhone?: string;
+  ownerAltPhone?: string;
+  ownerEmail?: string;
+  ownerCompany?: string;
+  ownerNotes?: string;
   price: number;
   priceUnit: 'total' | 'sqft' | 'monthly';
   currency: 'USD' | 'INR' | 'EUR' | 'GBP' | 'AED';
@@ -50,6 +56,12 @@ export interface BaseProperty {
   carpetAreaSqFt: number;
   builtUpAreaSqFt: number;
   superBuiltUpAreaSqFt?: number;
+  // Commercial Property Specs
+  superBuiltUpOfferedBuildingSqFt?: number;
+  basementsAndFloors?: string;
+  dateOfAvailability?: string;
+  floorPlateSizeSqFt?: number;
+  floorsOffered?: string;
   heightFt?: number;
   facing?: 'North' | 'East' | 'West' | 'South' | 'North-East';
   availability?: string;
@@ -115,33 +127,40 @@ export interface CommercialDetails {
   availability?: string;
   leaseTermYears?: number;
   lockInYears?: number;
+  // Specialized Commercial Specs
+  superBuiltUpOfferedBuildingSqFt?: number;
+  basementsAndFloors?: string;
+  dateOfAvailability?: string;
+  floorPlateSizeSqFt?: number;
+  floorsOffered?: string;
 }
 
 export interface WarehouseDetails {
-  dimensionsFt: string; // Warehouse Dimensions (in Ft)
-  clearHeightFt: number; // Floor to Ceiling Height (in Ft)
-  floorTypeAndLoad?: string; // Floor Type & Load Capacity (Ton/Sqm)
-  floorCapacityTonsPerSqM: number;
-  fm2Flooring: boolean;
-  dockDoors: number;
-  dockHeightFt: number;
-  dockOpeningsAndHeight?: string; // Dock Openings & Dock Height
-  airCirculation?: string; // Air Circulation & Ventilation
-  setbacksFt?: string; // Setbacks (in ft)
-  apronRoad?: string; // Apron Road
+  // Existing backward compatibility fields
+  dimensionsFt?: string;
+  clearHeightFt?: number;
+  floorTypeAndLoad?: string;
+  floorCapacityTonsPerSqM?: number;
+  fm2Flooring?: boolean;
+  dockDoors?: number;
+  dockHeightFt?: number;
+  dockOpeningsAndHeight?: string;
+  airCirculation?: string;
+  setbacksFt?: string;
+  apronRoad?: string;
   apronRoadWidthFt?: number;
-  powerAndBackup?: string; // Power Availability & Backup
+  powerAndBackup?: string;
   powerCapacityKVA?: number;
   transformerOnsite?: boolean;
-  landAreaAndParking?: string; // Land Area & Parking
+  landAreaAndParking?: string;
   landAreaAcres?: number;
   truckParkingSlots?: number;
-  landConversionAndApprovals?: string; // Land Conversion & Approvals
+  landConversionAndApprovals?: string;
   approvals?: string[];
-  laborQuartersAndWashrooms?: string; // Labor Quarters & Washrooms
+  laborQuartersAndWashrooms?: string;
   labourQuarters?: boolean;
   washroomsCount?: number;
-  fireInfraAndNOC?: string; // Fire Infrastructure & NOC
+  fireInfraAndNOC?: string;
   sprinklersInstalled?: boolean;
   fireNocApproved?: boolean;
   dockLevelers?: number;
@@ -149,6 +168,100 @@ export interface WarehouseDetails {
   officeAreaSqFt?: number;
   mezzanineAreaSqFt?: number;
   possessionDate?: string;
+
+  // SECTION 1 – PROJECT DETAILS
+  proposedAreaSqFt?: number;
+  totalAreaSqFt?: number;
+  offeredFloors?: string;
+  lengthFt?: number;
+  widthFt?: number;
+  warehouseShape?: string;
+  floorToCeilingHeightFt?: number;
+  floorType?: string;
+  floorLoadCapacityTonPerSqM?: number;
+  fm2Fm3Flooring?: 'FM2' | 'FM3' | 'Standard' | 'None' | string;
+  dockOpenings?: number;
+  dockType?: string;
+  dockLevelersCount?: number;
+  rampAccess?: boolean;
+  airCirculationType?: string;
+  naturalVentilation?: boolean;
+  exhaustSystem?: boolean;
+  ventilators?: boolean;
+  setbackFrontFt?: number;
+  setbackRearFt?: number;
+  setbackLeftFt?: number;
+  setbackRightFt?: number;
+  truckTurningRadiusFt?: number;
+  transformerCapacity?: string;
+  dgBackup?: string;
+  electricalLoad?: string;
+  waterSupply?: string;
+  drainage?: boolean;
+  parkingAreaSqFt?: number;
+  carParkingSlots?: number;
+  twoWheelerParkingSlots?: number;
+  landConversionStatus?: string;
+  industrialApproval?: boolean;
+  factoryLicense?: boolean;
+  pollutionClearance?: boolean;
+  securityRoom?: boolean;
+  driverRestArea?: boolean;
+  cafeteria?: boolean;
+
+  // Fire Safety
+  fireHydrantSystem?: boolean;
+  fireSprinklers?: boolean;
+  smokeDetectors?: boolean;
+  fireAlarm?: boolean;
+  fireExit?: boolean;
+  fireWaterTank?: boolean;
+  emergencyExit?: boolean;
+  lightningProtection?: boolean;
+
+  // SECTION 2 – COMMERCIAL DETAILS
+  expectedRentPerSqFt?: number;
+  advanceRentPerMonth?: number;
+  quotedRent?: number;
+  negotiatedRent?: number;
+  refundableSecurityDeposit?: number;
+  securityDepositMonths?: number;
+  gstPercent?: number;
+  propertyTax?: number;
+  maintenanceChargesPerSqFt?: number;
+  camChargesPerSqFt?: number;
+  lockInPeriodYears?: number;
+  leasePeriodYears?: number;
+  noticePeriodMonths?: number;
+  rentEscalationPercent?: number;
+  escalationFrequency?: string;
+  fitOutPeriodDays?: number;
+  rentFreePeriodDays?: number;
+  stampDutyAmount?: number;
+  registrationCharges?: number;
+  brokeragePercent?: number;
+  paymentTerms?: string;
+  availableFrom?: string;
+
+  // SECTION 3 – ADDITIONAL DETAILS
+  warehouseGrade?: 'Grade A' | 'Grade B' | 'Grade C' | string;
+  warehouseStatus?: 'Ready to Occupy' | 'Under Construction' | 'Built to Suit' | 'Pre-Leased' | string;
+  yearBuilt?: number;
+  lastRenovatedYear?: number;
+  suitableIndustries?: string[];
+
+  // SECTION 4 – MEDIA
+  droneImages?: string[];
+  virtualTour360Url?: string;
+  videoUrl?: string;
+  floorPlanUrl?: string;
+  sitePlanUrl?: string;
+  approvalDocsUrl?: string;
+  fireNocDocUrl?: string;
+  brochurePdfUrl?: string;
+
+  // SECTION 5 – PROPERTY HIGHLIGHTS
+  highlights?: string[];
 }
 
 export interface RetailDetails {
@@ -168,20 +281,159 @@ export interface RetailDetails {
   expectedFootfallDaily: number;
 }
 
+export type LandCategoryType = 
+  | 'Residential Land'
+  | 'Commercial Land'
+  | 'Industrial Land'
+  | 'Agricultural Land'
+  | 'Farm Land'
+  | 'Warehouse Development Land'
+  | 'Mixed Use Land'
+  | 'Institutional Land'
+  | 'Hotel Land'
+  | 'Hospital Land'
+  | 'School / Educational Land'
+  | 'Investment Land';
+
+export type LandAreaUnit = 'Square Feet' | 'Square Yard' | 'Acres' | 'Guntha' | 'Hectares';
+
+export type LandListingType = 'Sale' | 'Lease' | 'Joint Venture';
+
 export interface LandDetails {
-  surveyNumber: string;
-  roadWidthFt: number;
-  frontageFt: number;
-  depthFt: number;
-  dimensionsFt: string;
-  zone: LandZone;
-  fsiRatio: number;
-  groundCoveragePercent: number;
-  approvalsList: string[];
-  electricityConnection: boolean;
-  waterConnection: boolean;
-  drainageSystem: boolean;
+  // General Info
+  landType?: LandCategoryType | string;
+  listingType?: LandListingType | string;
+  isFeatured?: boolean;
+
+  // Location & Survey
+  district?: string;
+  areaLocality?: string;
+  village?: string;
+  mandal?: string;
+  surveyNumber?: string;
+  subdivisionNumber?: string;
+  latitude?: number;
+  longitude?: number;
+  googleMapLocation?: string;
+  landmark?: string;
+  pincode?: string;
+
+  // Land Measurements
+  proposedAcres?: number;
+  availableAcres?: number;
+  areaUnit?: LandAreaUnit | string;
+  totalArea?: number;
+  dimensionsFt?: string;
+  frontageFt?: number;
+  depthFt?: number;
+  roadWidthFt?: number;
+  facing?: string;
+  cornerPlot?: boolean;
+  roadFrontagesCount?: number;
+  boundaryWall?: boolean;
+  fencing?: boolean;
+
+  // Land Features
+  levelledLand?: boolean;
+  borewell?: boolean;
+  electricity?: boolean;
+  electricityConnection?: boolean;
+  waterConnection?: boolean;
+  drainageSystem?: boolean;
+  streetLights?: boolean;
+  compoundWall?: boolean;
+  gate?: boolean;
+  trees?: boolean;
+  rockArea?: boolean;
+  soilType?: string;
+  floodZone?: boolean | string;
+  topography?: string;
+
+  // Legal Details & Approvals
+  titleClear?: boolean;
+  patta?: boolean;
+  khata?: boolean;
+  ror?: boolean;
+  mutation?: boolean;
+  saleDeed?: boolean;
+  motherDeed?: boolean;
+  linkDocuments?: boolean;
+  taxPaid?: boolean;
+  encumbranceCertificate?: boolean;
+  litigation?: boolean;
+  courtCase?: boolean;
+  dtcpApproval?: boolean;
+  hmdaApproval?: boolean;
+  reraApproval?: boolean;
+  municipalityApproval?: boolean;
+  gramPanchayatApproval?: boolean;
+  environmentalClearance?: boolean;
+  fireNoc?: boolean;
+  landConversion?: boolean;
+  nalaConversion?: boolean;
+  approvalsList?: string[];
   approvals?: string;
+
+  // Development Potential
+  developmentPotentialTypes?: string[];
+  currentZoning?: string;
+  futureZoning?: string;
+  zone?: LandZone | string;
+  fsiRatio?: number;
+  far?: number;
+  groundCoveragePercent?: number;
+  maximumFloors?: number;
+
+  // Commercial Details / Financials
+  expectedPrice?: number;
+  quotedPrice?: number;
+  negotiatedPrice?: number;
+  pricePerSqYard?: number;
+  pricePerAcre?: number;
+  leaseRentalMonthly?: number;
+  brokeragePercent?: number;
+  registrationCharges?: number;
+  gstPercent?: number;
+  advanceAmount?: number;
+  securityDepositAmount?: number;
+  possessionDate?: string;
+
+  // Owner Details
+  ownerName?: string;
+  ownerPhone?: string;
+  ownerAltPhone?: string;
+  ownerEmail?: string;
+  ownerCompany?: string;
+  ownerNotes?: string;
+
+  // Media
+  droneImages?: string[];
+  threeSixtyImages?: string[];
+  videos?: string[];
+  sitePlanUrl?: string;
+  layoutPlanUrl?: string;
+  masterPlanUrl?: string;
+  surveySketchUrl?: string;
+  approvalDocsUrls?: { id: string; name: string; url: string; type?: string }[];
+
+  // Nearby Infrastructure
+  nearbyHighway?: string;
+  nearbyAirport?: string;
+  nearbyMetro?: string;
+  nearbyRailwayStation?: string;
+  nearbySchools?: string;
+  nearbyHospitals?: string;
+  nearbyShoppingMall?: string;
+  nearbyBanks?: string;
+  nearbyPetrolPump?: string;
+  nearbyIndustrialPark?: string;
+  nearbyItPark?: string;
+  nearbyRestaurants?: string;
+  nearbyBusStop?: string;
+
+  // Highlights
+  highlights?: string[];
+  otherDetails?: string;
 }
 
 export interface ResidentialDetails {
@@ -250,6 +502,7 @@ export interface Lead {
   assignedAgent?: string;
   priority?: 'High' | 'Medium' | 'Low';
   followUpDate?: string;
+  lastContactedAt?: string;
   notes: string;
   status?: CRMStage;
   stage?: 'New' | 'Contacted' | 'Requirement Gathering' | 'Site Visit Scheduled' | 'Negotiation' | 'Closed Won' | 'Closed Lost' | 'Meeting' | 'Site Visit';

@@ -1,14 +1,17 @@
 import express from 'express';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
+import { 
+  sendEmailNotification, 
+  generateNewLeadEmailTemplate, 
+  generateSiteVisitEmailTemplate, 
+  getEmailAuditLogs,
+  getEmailLogById
+} from './server/emailService';
 
 dotenv.config();
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 async function startServer() {
   const app = express();
@@ -53,7 +56,7 @@ async function startServer() {
       2. "remarks": Strategic broker remarks detailing ideal tenant profiles, lock-in terms, and lease advice.`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-3.6-flash',
+        model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
           responseMimeType: 'application/json'
@@ -88,7 +91,7 @@ async function startServer() {
       4. "recommendedPitch": 1 paragraph executive talking points for the assigned broker.`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-3.6-flash',
+        model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
           responseMimeType: 'application/json'
@@ -124,7 +127,7 @@ async function startServer() {
       3. "nextSteps": Paragraph outlining closing legal procedures and sign-off.`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-3.6-flash',
+        model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
           responseMimeType: 'application/json'
@@ -136,6 +139,216 @@ async function startServer() {
     } catch (err: any) {
       console.error('Error generating proposal:', err);
       return res.status(500).json({ error: err?.message || 'Failed to generate proposal draft' });
+    }
+  });
+
+  // ==========================================
+  // Automated Email Notification Service Routes
+  // ==========================================
+
+  // 1. Send New Lead Email Alert
+  app.post('/api/notifications/email/new-lead', async (req, res) => {
+    try {
+      const { lead, recipients, customNote } = req.body;
+      if (!lead || !lead.clientName) {
+        return res.status(400).json({ error: 'Valid lead object is required' });
+      }
+
+      const budgetFormatted = lead.budget ? `₹${(lead.budget / 10000000).toFixed(2)} Cr` : '';
+      const subject = `🔥 [NEW LEAD] ${lead.priority || 'High'} Priority: ${lead.clientName} (${lead.interestedType || 'Commercial'}) ${budgetFormatted ? `- ${budgetFormatted}` : ''}`;
+      
+      const html = generateNewLeadEmailTemplate(lead);
+
+      const log = await sendEmailNotification({
+        type: 'new_lead',
+        subject,
+        recipients,
+        html,
+        previewText: `New lead added: ${lead.clientName} (${lead.interestedType || 'Real Estate'}) - Assigned to ${lead.assignedAgent || 'Sales Team'}`,
+        metadata: {
+          leadId: lead.id,
+          clientName: lead.clientName,
+          company: lead.company,
+          budget: lead.budget,
+          interestedType: lead.interestedType,
+          assignedAgent: lead.assignedAgent || lead.assignedExecutive,
+          priority: lead.priority,
+          source: lead.source,
+          customNote
+        }
+      });
+
+      return res.json({
+        success: true,
+        message: `Email alert dispatched to sales team for new lead ${lead.clientName}`,
+        log
+      });
+    } catch (err: any) {
+      console.error('Error sending new lead email alert:', err);
+      return res.status(500).json({ error: err?.message || 'Failed to dispatch new lead email alert' });
+    }
+  });
+
+  // 2. Send Confirmed Site Visit Email Alert
+  app.post('/api/notifications/email/site-visit', async (req, res) => {
+    try {
+      const { visit, recipients, property } = req.body;
+      if (!visit || !visit.propertyTitle || !visit.clientName) {
+        return res.status(400).json({ error: 'Valid visit object with propertyTitle and clientName is required' });
+      }
+
+      const subject = `📍 [SITE VISIT CONFIRMED] ${visit.propertyTitle} with ${visit.clientName} on ${visit.date} at ${visit.time}`;
+      
+      const html = generateSiteVisitEmailTemplate({
+        ...visit,
+        propertyAddress: property?.location || property?.district || property?.address,
+        propertyType: property?.type
+      });
+
+      const log = await sendEmailNotification({
+        type: 'site_visit_confirmed',
+        subject,
+        recipients,
+        html,
+        previewText: `Site walkthrough confirmed: ${visit.propertyTitle} for ${visit.clientName} on ${visit.date} at ${visit.time}`,
+        metadata: {
+          visitId: visit.id,
+          propertyId: visit.propertyId,
+          propertyTitle: visit.propertyTitle,
+          clientName: visit.clientName,
+          clientPhone: visit.clientPhone,
+          agentName: visit.agentName || visit.assignedExecutive,
+          date: visit.date,
+          time: visit.time,
+          status: visit.status
+        }
+      });
+
+      return res.json({
+        success: true,
+        message: `Site visit confirmation alert dispatched to sales team & executive`,
+        log
+      });
+    } catch (err: any) {
+      console.error('Error sending site visit confirmation email alert:', err);
+      return res.status(500).json({ error: err?.message || 'Failed to dispatch site visit email alert' });
+    }
+  });
+
+  // 3. Get Email Notification Audit Logs
+  app.get('/api/notifications/email/logs', (req, res) => {
+    try {
+      const logs = getEmailAuditLogs();
+      return res.json({
+        success: true,
+        count: logs.length,
+        logs
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Failed to retrieve email audit logs' });
+    }
+  });
+
+  // 4. Resend / Re-trigger an existing notification email
+  app.post('/api/notifications/email/resend', async (req, res) => {
+    try {
+      const { logId, targetEmail } = req.body;
+      const existing = getEmailLogById(logId);
+      if (!existing) {
+        return res.status(404).json({ error: 'Notification log entry not found' });
+      }
+
+      const log = await sendEmailNotification({
+        type: existing.type,
+        subject: `[RESEND] ${existing.subject}`,
+        recipients: targetEmail ? [targetEmail] : existing.to,
+        html: existing.htmlContent,
+        previewText: `[Re-sent] ${existing.previewText}`,
+        metadata: {
+          ...existing.metadata,
+          resentFromLogId: logId,
+          resentAt: new Date().toISOString()
+        }
+      });
+
+      return res.json({
+        success: true,
+        message: `Email alert resent successfully`,
+        log
+      });
+    } catch (err: any) {
+      console.error('Error resending email:', err);
+      return res.status(500).json({ error: err?.message || 'Failed to resend email' });
+    }
+  });
+
+  // 5. Test Email Notification Dispatch Pipeline
+  app.post('/api/notifications/email/test', async (req, res) => {
+    try {
+      const { type = 'new_lead', targetEmail = 'sales-team@vassetra.com' } = req.body;
+      
+      let subject = '';
+      let html = '';
+      let previewText = '';
+
+      if (type === 'site_visit_confirmed') {
+        const dummyVisit = {
+          id: `visit-test-${Date.now()}`,
+          propertyId: 'prop-test',
+          propertyTitle: 'One Horizon Commercial Tower (Grade A)',
+          clientName: 'Dr. Vivek Menon',
+          clientPhone: '+91 98450 88231',
+          agentName: 'Sarah Jenkins',
+          date: new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0],
+          time: '02:30 PM',
+          status: 'Scheduled',
+          reminderMinutesBefore: 60,
+          feedback: 'Test verification walkthrough scheduled via automated alert pipeline.'
+        };
+        subject = `[TEST] 📍 [SITE VISIT CONFIRMED] ${dummyVisit.propertyTitle} with ${dummyVisit.clientName}`;
+        html = generateSiteVisitEmailTemplate(dummyVisit);
+        previewText = `[Test Alert] Walkthrough verified for ${dummyVisit.propertyTitle}`;
+      } else {
+        const dummyLead = {
+          id: `lead-test-${Date.now()}`,
+          clientName: 'Infosys Cloud Enterprise Division',
+          company: 'Infosys BPM Ltd',
+          email: 'facilities@infosys.example.com',
+          phone: '+91 98765 43210',
+          interestedType: 'Commercial',
+          budget: 55000000,
+          areaRequiredSqFt: 35000,
+          preferredLocation: 'HITEC City Phase 2, Hyderabad',
+          assignedAgent: 'Sarah Jenkins',
+          priority: 'High',
+          source: 'Website',
+          requirement: 'Requirement for 35,000 sq.ft. plug-and-play Grade A commercial workspace.'
+        };
+        subject = `[TEST] 🔥 [NEW LEAD] High Priority: ${dummyLead.clientName} (Commercial) - ₹5.50 Cr`;
+        html = generateNewLeadEmailTemplate(dummyLead);
+        previewText = `[Test Alert] High priority lead received: ${dummyLead.clientName}`;
+      }
+
+      const log = await sendEmailNotification({
+        type: type as any,
+        subject,
+        recipients: [targetEmail],
+        html,
+        previewText,
+        metadata: {
+          isTest: true,
+          requestedAt: new Date().toISOString()
+        }
+      });
+
+      return res.json({
+        success: true,
+        message: `Test email notification dispatched to ${targetEmail}`,
+        log
+      });
+    } catch (err: any) {
+      console.error('Error sending test notification:', err);
+      return res.status(500).json({ error: err?.message || 'Failed to dispatch test email alert' });
     }
   });
 

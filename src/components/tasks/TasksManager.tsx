@@ -11,11 +11,7 @@ interface TaskItem {
 }
 
 export const TasksManager: React.FC = () => {
-  const [tasks, setTasks] = useState<TaskItem[]>([
-    { id: 't-1', title: 'Collect Title Clearance Documents for Cyber Horizon Park', priority: 'High', dueDate: '2026-07-28', status: 'Pending', assignedTo: 'Sarah Jenkins' },
-    { id: 't-2', title: 'Schedule Inspection for Silicon Logistics Hub Warehouse', priority: 'Medium', dueDate: '2026-07-29', status: 'Pending', assignedTo: 'David Miller' },
-    { id: 't-3', title: 'Send Commercial Lease Term Sheet to Goldman Sachs', priority: 'High', dueDate: '2026-07-25', status: 'Completed', assignedTo: 'Sarah Jenkins' }
-  ]);
+  const [tasks, setTasks] = useState<TaskItem[]>([]);
 
   const [newTitle, setNewTitle] = useState('');
 
@@ -30,7 +26,7 @@ export const TasksManager: React.FC = () => {
         priority: 'Medium',
         dueDate: new Date().toISOString().split('T')[0],
         status: 'Pending',
-        assignedTo: 'Sarah Jenkins'
+        assignedTo: 'Lead Broker'
       }
     ]);
     setNewTitle('');
@@ -63,24 +59,32 @@ export const TasksManager: React.FC = () => {
           </button>
         </form>
 
-        <div className="divide-y divide-slate-100">
-          {tasks.map(t => (
-            <div key={t.id} className="py-3 flex items-center justify-between text-xs">
-              <div className="flex items-center gap-3">
-                <button onClick={() => toggleTask(t.id)} className={`p-1 rounded-lg ${t.status === 'Completed' ? 'text-emerald-600 bg-emerald-50' : 'text-slate-400 bg-slate-100'}`}>
-                  <CheckCircle2 className="w-5 h-5" />
-                </button>
-                <div>
-                  <span className={`font-bold ${t.status === 'Completed' ? 'line-through text-slate-400' : 'text-slate-900'}`}>{t.title}</span>
-                  <p className="text-[10px] text-slate-500">Assigned: {t.assignedTo} • Due: {t.dueDate}</p>
+        {tasks.length > 0 ? (
+          <div className="divide-y divide-slate-100">
+            {tasks.map(t => (
+              <div key={t.id} className="py-3 flex items-center justify-between text-xs">
+                <div className="flex items-center gap-3">
+                  <button onClick={() => toggleTask(t.id)} className={`p-1 rounded-lg ${t.status === 'Completed' ? 'text-emerald-600 bg-emerald-50' : 'text-slate-400 bg-slate-100'}`}>
+                    <CheckCircle2 className="w-5 h-5" />
+                  </button>
+                  <div>
+                    <span className={`font-bold ${t.status === 'Completed' ? 'line-through text-slate-400' : 'text-slate-900'}`}>{t.title}</span>
+                    <p className="text-[10px] text-slate-500">Assigned: {t.assignedTo} • Due: {t.dueDate}</p>
+                  </div>
                 </div>
+                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${t.priority === 'High' ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-700'}`}>
+                  {t.priority}
+                </span>
               </div>
-              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${t.priority === 'High' ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-700'}`}>
-                {t.priority}
-              </span>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <div className="py-8 text-center text-slate-400 text-xs">
+            <CheckSquare className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+            <p className="font-semibold text-slate-600">No active tasks or action items</p>
+            <p className="text-[11px] text-slate-400">Use the form above to add a new task</p>
+          </div>
+        )}
       </div>
     </div>
   );
