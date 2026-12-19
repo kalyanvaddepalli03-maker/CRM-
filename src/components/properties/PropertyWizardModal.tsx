@@ -35,10 +35,14 @@ import {
   Truck,
   Ruler,
   Video,
-  Compass
+  Compass,
+  FileSpreadsheet,
+  Layers
 } from 'lucide-react';
 import { BaseProperty, PropertyType, PropertyPurpose, PropertyStatus } from '../../types';
 import { generateAIDescription } from '../../services/aiService';
+import { calculatePropertyFinancials, formatINR, formatINRCompact } from '../../utils/propertyFinancials';
+import { processRowsIntoOptions, ParsedSheetOption } from '../../utils/sheetParser';
 
 interface PropertyWizardModalProps {
   isOpen: boolean;
@@ -46,6 +50,7 @@ interface PropertyWizardModalProps {
   onSaveProperty: (prop: BaseProperty) => void;
   currency: string;
   propertyToEdit?: BaseProperty | null;
+  onViewSpecsSheet?: (property: BaseProperty) => void;
 }
 
 export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
@@ -53,99 +58,9 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
   onClose,
   onSaveProperty,
   currency,
-  propertyToEdit
+  propertyToEdit,
+  onViewSpecsSheet
 }) => {
-  if (!isOpen) return null;
-
-  const [currentStep, setCurrentStep] = useState(1);
-  const [isGeneratingAI, setIsGeneratingAI] = useState(false);
-  const [warehouseSectionsOpen, setWarehouseSectionsOpen] = useState({
-    project: true,
-    commercial: true,
-    additional: true,
-    media: true,
-    highlights: true
-  });
-
-  // File Upload Refs & Helpers
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const docInputRef = useRef<HTMLInputElement>(null);
-  const [imageUrlInput, setImageUrlInput] = useState('');
-
-  const handleDeviceImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    const fileList: File[] = Array.from(files);
-    const newImages: string[] = [];
-    let loadedCount = 0;
-
-    fileList.forEach((file: File) => {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (event.target?.result) {
-          newImages.push(event.target.result as string);
-        }
-        loadedCount++;
-        if (loadedCount === fileList.length) {
-          setFormData(prev => ({
-            ...prev,
-            images: [...(prev.images || []), ...newImages]
-          }));
-        }
-      };
-      reader.readAsDataURL(file);
-    });
-
-    if (e.target) {
-      e.target.value = '';
-    }
-  };
-
-  const handleAddImageUrl = () => {
-    if (!imageUrlInput.trim()) return;
-    setFormData(prev => ({
-      ...prev,
-      images: [...(prev.images || []), imageUrlInput.trim()]
-    }));
-    setImageUrlInput('');
-  };
-
-  const handleRemoveImage = (indexToRemove: number) => {
-    setFormData(prev => ({
-      ...prev,
-      images: (prev.images || []).filter((_, idx) => idx !== indexToRemove)
-    }));
-  };
-
-  const handleSetCoverImage = (indexToMakeCover: number) => {
-    setFormData(prev => {
-      const images = [...(prev.images || [])];
-      if (indexToMakeCover <= 0 || indexToMakeCover >= images.length) return prev;
-      const [selected] = images.splice(indexToMakeCover, 1);
-      images.unshift(selected);
-      return { ...prev, images };
-    });
-  };
-
-  const handleDeviceDocUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    const fileList: File[] = Array.from(files);
-    const newDocs: string[] = [];
-    fileList.forEach((f: File) => newDocs.push(f.name));
-
-    setFormData(prev => ({
-      ...prev,
-      documents: [...(prev.documents || []), ...newDocs]
-    }));
-
-    if (e.target) {
-      e.target.value = '';
-    }
-  };
-
   // Initial Form States without pre-filled default mock data
   const initialFormData: Partial<BaseProperty> = {
     code: '',
@@ -200,7 +115,7 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
     dateOfAvailability: '',
     floorPlateSizeSqFt: 0,
     floorsOffered: '',
-    floor: 0,
+    floor: 0 as number | string,
     totalFloors: 0,
     meetingRooms: 0,
     conferenceRooms: 0,
@@ -208,7 +123,7 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
     workstations: 0,
     reception: false,
     serverRoom: false,
-    powerBackup: '',
+    powerBackup: '' as string | boolean,
     parkingSpots: 0,
     lifts: 0,
     cafeteria: false,
@@ -354,7 +269,8 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
     brochurePdfUrl: '',
 
     // SECTION 5 – PROPERTY HIGHLIGHTS
-    highlights: [] as string[]
+    highlights: [] as string[],
+    otherDetails: ''
   };
 
   const initialRetailForm = {
@@ -371,15 +287,16 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
     parkingAvailable: false,
     camChargesPerSqFt: 0,
     maintenanceMonthly: 0,
-    expectedFootfallDaily: 0
+    expectedFootfallDaily: 0,
+    otherDetails: ''
   };
 
   const initialResidentialForm = {
     subType: '',
-    floors: '',
+    floors: '' as string | number,
     totalFloors: 0 as number | string,
     facing: '',
-    bedrooms: '',
+    bedrooms: '' as string | number,
     bathrooms: 0,
     balconies: 0,
     propertyTypeOption: '',
@@ -394,12 +311,6 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
     builderName: '',
     otherDetails: ''
   };
-
-  // Form State
-  const [formData, setFormData] = useState<Partial<BaseProperty>>(initialFormData);
-  const [commercialForm, setCommercialForm] = useState(initialCommercialForm);
-  const [warehouseForm, setWarehouseForm] = useState(initialWarehouseForm);
-  const [retailForm, setRetailForm] = useState(initialRetailForm);
 
   // Land Specific Initial State
   const initialLandForm = {
@@ -443,7 +354,7 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
     trees: false,
     rockArea: false,
     soilType: '',
-    floodZone: false,
+    floodZone: false as boolean | string,
     topography: '',
     titleClear: false,
     patta: false,
@@ -509,12 +420,101 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
     otherDetails: ''
   };
 
+  // Top-Level State & Hook Declarations
+  const [currentStep, setCurrentStep] = useState(1);
+  const [isGeneratingAI, setIsGeneratingAI] = useState(false);
+  const [warehouseSectionsOpen, setWarehouseSectionsOpen] = useState({
+    project: true,
+    commercial: true,
+    additional: true,
+    media: true,
+    highlights: true
+  });
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const docInputRef = useRef<HTMLInputElement>(null);
+  const [imageUrlInput, setImageUrlInput] = useState('');
+
+  const [formData, setFormData] = useState<Partial<BaseProperty>>(initialFormData);
+  const [commercialForm, setCommercialForm] = useState(initialCommercialForm);
+  const [warehouseForm, setWarehouseForm] = useState(initialWarehouseForm);
+  const [retailForm, setRetailForm] = useState(initialRetailForm);
   const [landForm, setLandForm] = useState(initialLandForm);
   const [residentialForm, setResidentialForm] = useState(initialResidentialForm);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [publishSuccess, setPublishSuccess] = useState(false);
+  const [publishedProperty, setPublishedProperty] = useState<BaseProperty | null>(null);
+
+  // Quick Excel / Sheet auto-fill modal state
+  const [isSheetQuickFillOpen, setIsSheetQuickFillOpen] = useState(false);
+  const [sheetQuickFillText, setSheetQuickFillText] = useState('');
+  const [sheetFillSuccessMsg, setSheetFillSuccessMsg] = useState<string | null>(null);
+  const [sheetFillErrorMsg, setSheetFillErrorMsg] = useState<string | null>(null);
+
+  const handleApplySheetQuickFill = () => {
+    if (!sheetQuickFillText.trim()) return;
+    setSheetFillErrorMsg(null);
+    try {
+      const lines = sheetQuickFillText.split(/\r\n|\n|\r/).filter(l => l.trim().length > 0);
+      const grid = lines.map(l => l.split('\t').length > 1 ? l.split('\t') : l.split(','));
+      const options = processRowsIntoOptions(grid, currency);
+      if (options.length === 0) {
+        setSheetFillErrorMsg('Could not parse any option from the pasted text. Please check the columns.');
+        return;
+      }
+
+      const opt = options[0];
+      setFormData(prev => ({
+        ...prev,
+        title: opt.title,
+        type: opt.type,
+        purpose: opt.purpose,
+        price: opt.price,
+        priceUnit: opt.priceUnit,
+        city: opt.city,
+        address: opt.address,
+        carpetAreaSqFt: opt.carpetAreaSqFt,
+        builtUpAreaSqFt: opt.builtUpAreaSqFt,
+        superBuiltUpAreaSqFt: opt.superBuiltUpAreaSqFt,
+        developer: opt.developer,
+        ownerName: opt.ownerName,
+        owner: opt.ownerName,
+        ownerPhone: opt.ownerPhone,
+        ownerEmail: opt.ownerEmail,
+        possession: opt.possession,
+        description: opt.description,
+        remarks: opt.remarks
+      }));
+
+      if (opt.type === 'Commercial') {
+        setCommercialForm(prev => ({
+          ...prev,
+          rentPerSqFt: opt.priceUnit === 'sqft' ? opt.price : prev.rentPerSqFt
+        }));
+      } else if (opt.type === 'Warehouse') {
+        setWarehouseForm(prev => ({
+          ...prev,
+          expectedRentPerSqFt: opt.priceUnit === 'sqft' ? opt.price : prev.expectedRentPerSqFt,
+          quotedRent: opt.priceUnit === 'sqft' ? opt.price : prev.quotedRent,
+          warehouseAreaSqFt: opt.builtUpAreaSqFt || opt.carpetAreaSqFt
+        }));
+      }
+
+      setSheetFillSuccessMsg(`Applied "${opt.title}" with rate ₹${opt.price} and ${(opt.builtUpAreaSqFt || opt.carpetAreaSqFt).toLocaleString()} sqft area.`);
+      setTimeout(() => {
+        setSheetFillSuccessMsg(null);
+        setIsSheetQuickFillOpen(false);
+      }, 1500);
+    } catch (e: any) {
+      setSheetFillErrorMsg(`Error applying sheet option: ${e?.message || 'Invalid format'}`);
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
       setCurrentStep(1);
+      setPublishSuccess(false);
+      setPublishedProperty(null);
       if (propertyToEdit) {
         setFormData({
           id: propertyToEdit.id,
@@ -620,6 +620,21 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
     }
   }, [isOpen, propertyToEdit, currency]);
 
+  // Compute live financial metrics
+  const liveFinancials = calculatePropertyFinancials({
+    ...formData,
+    commercialDetails: commercialForm,
+    warehouseDetails: warehouseForm,
+    retailDetails: retailForm,
+    landDetails: landForm,
+    residentialDetails: residentialForm,
+    superBuiltUpOfferedBuildingSqFt: formData.superBuiltUpOfferedBuildingSqFt || commercialForm.superBuiltUpOfferedBuildingSqFt,
+    maintenancePerSqFt: formData.type === 'Warehouse' 
+      ? warehouseForm.maintenanceChargesPerSqFt 
+      : (formData.type === 'Retail' ? retailForm.camChargesPerSqFt : commercialForm.maintenancePerSqFt),
+    price: formData.price || (formData.type === 'Warehouse' ? (warehouseForm.quotedRent || warehouseForm.expectedRentPerSqFt) : (formData.type === 'Commercial' ? commercialForm.rentPerSqFt : undefined))
+  });
+
   const stepsList = [
     { num: 1, title: 'Basic Info' },
     { num: 2, title: 'Location' },
@@ -632,8 +647,85 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
     { num: 9, title: 'Publish' }
   ];
 
-  const [isPublishing, setIsPublishing] = useState(false);
-  const [publishSuccess, setPublishSuccess] = useState(false);
+  // File Upload Handlers & Helpers
+  const handleDeviceImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const fileList: File[] = Array.from(files);
+    const newImages: string[] = [];
+    let loadedCount = 0;
+
+    fileList.forEach((file: File) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        if (event.target?.result) {
+          newImages.push(event.target.result as string);
+        }
+        loadedCount++;
+        if (loadedCount === fileList.length) {
+          setFormData(prev => ({
+            ...prev,
+            images: [...(prev.images || []), ...newImages]
+          }));
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+
+    if (e.target) {
+      e.target.value = '';
+    }
+  };
+
+  const handleAddImageUrl = () => {
+    if (!imageUrlInput.trim()) return;
+    setFormData(prev => ({
+      ...prev,
+      images: [...(prev.images || []), imageUrlInput.trim()]
+    }));
+    setImageUrlInput('');
+  };
+
+  const handleRemoveImage = (indexToRemove: number) => {
+    setFormData(prev => ({
+      ...prev,
+      images: (prev.images || []).filter((_, idx) => idx !== indexToRemove)
+    }));
+  };
+
+  const handleSetCoverImage = (indexToMakeCover: number) => {
+    setFormData(prev => {
+      const images = [...(prev.images || [])];
+      if (indexToMakeCover <= 0 || indexToMakeCover >= images.length) return prev;
+      const [selected] = images.splice(indexToMakeCover, 1);
+      images.unshift(selected);
+      return { ...prev, images };
+    });
+  };
+
+  const handleDeviceDocUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const fileList: File[] = Array.from(files);
+    const newDocs = fileList.map((f: File) => ({
+      id: `doc-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      name: f.name,
+      size: `${(f.size / 1024).toFixed(1)} KB`,
+      type: f.type || 'application/pdf',
+      url: '#'
+    }));
+
+    setFormData(prev => ({
+      ...prev,
+      documents: [...(prev.documents || []), ...newDocs]
+    }));
+
+    if (e.target) {
+      e.target.value = '';
+    }
+  };
 
   const handleGenerateAIDescription = async () => {
     setIsGeneratingAI(true);
@@ -668,13 +760,13 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
         if (formData.type === 'Warehouse') {
           resolvedPrice = Number(warehouseForm.quotedRent) || Number(warehouseForm.expectedRentPerSqFt) || Number(warehouseForm.advanceRentPerMonth) || 0;
         } else if (formData.type === 'Land') {
-          resolvedPrice = Number(landForm.expectedPricePerSqYd) || Number(landForm.expectedPricePerAcre) || Number(landForm.totalPrice) || 0;
+          resolvedPrice = Number(landForm.pricePerSqYard) || Number(landForm.pricePerAcre) || Number(landForm.quotedPrice) || Number(landForm.expectedPrice) || 0;
         } else if (formData.type === 'Commercial') {
-          resolvedPrice = Number(commercialForm.baseRentPerSqFt) || 0;
+          resolvedPrice = Number(commercialForm.rentPerSqFt) || 0;
         } else if (formData.type === 'Retail') {
-          resolvedPrice = Number(retailForm.rentPerMonth) || Number(retailForm.rentPerSqFt) || 0;
+          resolvedPrice = Number(retailForm.maintenanceMonthly) || Number(retailForm.camChargesPerSqFt) || 0;
         } else if (formData.type === 'Residential') {
-          resolvedPrice = Number(residentialForm.price) || Number(residentialForm.rentPerMonth) || 0;
+          resolvedPrice = 0;
         }
       }
 
@@ -682,15 +774,15 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
       let resolvedArea = Number(formData.carpetAreaSqFt) || 0;
       if (!resolvedArea) {
         if (formData.type === 'Warehouse') {
-          resolvedArea = Number(warehouseForm.totalAreaSqFt) || Number(warehouseForm.coveredAreaSqFt) || Number(warehouseForm.plotAreaSqFt) || 0;
+          resolvedArea = Number(warehouseForm.totalAreaSqFt) || Number(warehouseForm.proposedAreaSqFt) || 0;
         } else if (formData.type === 'Land') {
           resolvedArea = Number(landForm.totalArea) || 0;
         } else if (formData.type === 'Commercial') {
-          resolvedArea = Number(commercialForm.carpetAreaSqFt) || Number(commercialForm.superBuiltUpOfferedBuildingSqFt) || 0;
+          resolvedArea = Number(commercialForm.superBuiltUpOfferedBuildingSqFt) || Number(commercialForm.floorPlateSizeSqFt) || 0;
         } else if (formData.type === 'Retail') {
-          resolvedArea = Number(retailForm.carpetAreaSqFt) || 0;
+          resolvedArea = 0;
         } else if (formData.type === 'Residential') {
-          resolvedArea = Number(residentialForm.carpetAreaSqFt) || Number(residentialForm.builtUpAreaSqFt) || 0;
+          resolvedArea = 0;
         }
       }
 
@@ -754,15 +846,227 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
         residentialDetails: formData.type === 'Residential' ? residentialForm : undefined
       };
 
+      setPublishedProperty(finalProp);
       setPublishSuccess(true);
       onSaveProperty(finalProp);
       setIsPublishing(false);
-      onClose();
     } catch (error) {
       console.error('Publish error:', error);
       setIsPublishing(false);
     }
   };
+
+  if (!isOpen) return null;
+
+  if (publishSuccess && publishedProperty) {
+    const publishedFinancials = calculatePropertyFinancials(publishedProperty);
+
+    return (
+      <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200">
+        <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200">
+          
+          {/* Success Header */}
+          <div className="p-6 bg-gradient-to-r from-emerald-900 via-slate-900 to-slate-900 text-white flex items-center justify-between border-b border-emerald-800/50">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-lg shadow-emerald-500/30">
+                <Check className="w-7 h-7" />
+              </div>
+              <div>
+                <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" /> Listing Completed & Synced to ERP
+                </span>
+                <h2 className="text-lg sm:text-xl font-bold text-white">
+                  {publishedProperty.title}
+                </h2>
+                <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-300">
+                  <span className="font-mono font-bold bg-slate-800 px-2 py-0.5 rounded text-blue-300">{publishedProperty.code}</span>
+                  <span>•</span>
+                  <span>{publishedProperty.type}</span>
+                  <span>•</span>
+                  <span>{publishedProperty.purpose}</span>
+                  <span>•</span>
+                  <span>{publishedProperty.city}, {publishedProperty.state}</span>
+                </div>
+              </div>
+            </div>
+            <button 
+              onClick={onClose}
+              className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Modal Body */}
+          <div className="p-6 overflow-y-auto space-y-6 flex-1 custom-scrollbar">
+            
+            {/* Primary Financial Metric Badges */}
+            <div>
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3 flex items-center justify-between">
+                <span>Lease & Financial Summary</span>
+                <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-2 py-0.5 rounded border border-blue-200">
+                  Maintenance Separated
+                </span>
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {/* Total Rent / Month */}
+                <div className="p-4 rounded-2xl bg-blue-50/80 border border-blue-200 space-y-1">
+                  <span className="text-[10px] font-bold text-blue-700 uppercase tracking-wider block">Total Rent / Month</span>
+                  <div className="text-xl font-extrabold text-blue-950 font-mono">
+                    {publishedFinancials.formattedMonthlyRent}
+                  </div>
+                  <span className="text-[10px] text-blue-600 font-medium block">
+                    ₹{publishedFinancials.ratePerSqFt}/sqft/mo ({publishedFinancials.areaSqFt.toLocaleString()} sqft)
+                  </span>
+                </div>
+
+                {/* Annual Rent */}
+                <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-1">
+                  <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider block">Total Annual Rent</span>
+                  <div className="text-xl font-extrabold text-emerald-950 font-mono">
+                    {publishedFinancials.formattedAnnualRent}
+                  </div>
+                  <span className="text-[10px] text-emerald-600 font-medium block">
+                    Per Annum (12 Months Base)
+                  </span>
+                </div>
+
+                {/* Maintenance Charges Separately */}
+                <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-1">
+                  <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider block">Maintenance (Separate)</span>
+                  <div className="text-xl font-extrabold text-amber-950 font-mono">
+                    {publishedFinancials.hasMaintenance ? publishedFinancials.formattedMonthlyMaintenance : '₹0 / mo'}
+                  </div>
+                  <span className="text-[10px] text-amber-700 font-medium block">
+                    {publishedFinancials.maintenancePerSqFt > 0 
+                      ? `₹${publishedFinancials.maintenancePerSqFt}/sqft/mo (${publishedFinancials.formattedAnnualMaintenance}/yr)` 
+                      : 'Included / Nil'}
+                  </span>
+                </div>
+
+                {/* Combined Gross Monthly Outflow */}
+                <div className="p-4 rounded-2xl bg-purple-50/80 border border-purple-200 space-y-1">
+                  <span className="text-[10px] font-bold text-purple-700 uppercase tracking-wider block">Gross Monthly Outflow</span>
+                  <div className="text-xl font-extrabold text-purple-950 font-mono">
+                    {publishedFinancials.formattedTotalMonthlyOutflow}
+                  </div>
+                  <span className="text-[10px] text-purple-600 font-medium block">
+                    Rent + Maintenance
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Specifications Sheet Table */}
+            <div className="space-y-3">
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                Specifications Sheet Overview
+              </h3>
+
+              <div className="border border-slate-200 rounded-2xl overflow-hidden text-xs bg-slate-50/50 shadow-sm">
+                <table className="w-full text-left border-collapse">
+                  <tbody className="divide-y divide-slate-200">
+                    <tr className="bg-white">
+                      <td className="p-3 font-bold text-slate-600 w-1/3">Offered Commercial Area</td>
+                      <td className="p-3 font-extrabold text-slate-900">
+                        {publishedFinancials.areaSqFt.toLocaleString()} Sq.Ft. ({publishedFinancials.areaLabel})
+                      </td>
+                    </tr>
+                    <tr className="bg-slate-50/50">
+                      <td className="p-3 font-bold text-slate-600">Base Asking Lease Rate</td>
+                      <td className="p-3 font-extrabold text-blue-700">
+                        ₹{publishedFinancials.ratePerSqFt} / Sq.Ft. / Month
+                      </td>
+                    </tr>
+                    <tr className="bg-white">
+                      <td className="p-3 font-bold text-slate-600">Maintenance Charges (Separate)</td>
+                      <td className="p-3 font-extrabold text-amber-900">
+                        {publishedFinancials.maintenancePerSqFt > 0 ? (
+                          <>
+                            ₹{publishedFinancials.maintenancePerSqFt} / Sq.Ft. / Month &nbsp;
+                            <span className="text-slate-500 font-normal">({publishedFinancials.formattedMonthlyMaintenance}/mo • {publishedFinancials.formattedAnnualMaintenance}/yr)</span>
+                          </>
+                        ) : (
+                          <span className="text-slate-500">Not Applicable / Nil</span>
+                        )}
+                      </td>
+                    </tr>
+                    <tr className="bg-slate-50/50">
+                      <td className="p-3 font-bold text-slate-600">Interest-Free Security Deposit</td>
+                      <td className="p-3 font-extrabold text-slate-900">
+                        {publishedProperty.interestFreeSecurityDepositMonths || 6} Months Rent ({formatINR(publishedFinancials.monthlyRent * (publishedProperty.interestFreeSecurityDepositMonths || 6))})
+                      </td>
+                    </tr>
+                    <tr className="bg-white">
+                      <td className="p-3 font-bold text-slate-600">Rent Escalation & Lock-in</td>
+                      <td className="p-3 font-extrabold text-slate-900">
+                        Escalation: <span className="text-indigo-700">{publishedProperty.rentEscalation || '15% Every 3 Years'}</span> &nbsp;|&nbsp; Lock-in: <span className="text-indigo-700">{publishedProperty.lockInYears || 3} Years</span>
+                      </td>
+                    </tr>
+                    <tr className="bg-slate-50/50">
+                      <td className="p-3 font-bold text-slate-600">Availability / Handover</td>
+                      <td className="p-3 font-extrabold text-emerald-700">
+                        {publishedProperty.availability || 'Immediate Possession'}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <p className="text-[11px] text-slate-500 italic bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                🔒 Maintenance charges are separate from base rental on client term sheets, lease proposals, and inventory specifications.
+              </p>
+            </div>
+
+          </div>
+
+          {/* Modal Footer Actions */}
+          <div className="p-5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <button
+              onClick={() => {
+                setPublishedProperty(null);
+                setPublishSuccess(false);
+                setCurrentStep(1);
+                setFormData(initialFormData);
+                setCommercialForm(initialCommercialForm);
+                setWarehouseForm(initialWarehouseForm);
+                setRetailForm(initialRetailForm);
+                setLandForm(initialLandForm);
+                setResidentialForm(initialResidentialForm);
+              }}
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs transition"
+            >
+              + Create Another Listing
+            </button>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              {onViewSpecsSheet && (
+                <button
+                  onClick={() => {
+                    const prop = publishedProperty;
+                    onClose();
+                    onViewSpecsSheet(prop);
+                  }}
+                  className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-blue-500/20 transition"
+                >
+                  <Eye className="w-4 h-4" /> View Specifications Sheet
+                </button>
+              )}
+
+              <button
+                onClick={onClose}
+                className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow transition"
+              >
+                <Check className="w-4 h-4 text-emerald-400" /> Done & Return to Inventory
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200">
@@ -786,6 +1090,18 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
             </h2>
           </div>
           <div className="flex items-center gap-2">
+            {!propertyToEdit && (
+              <button
+                type="button"
+                onClick={() => setIsSheetQuickFillOpen(true)}
+                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-900/60 hover:bg-blue-800 text-blue-200 border border-blue-700/50 text-xs font-bold transition shadow-xs"
+                title="Paste a row or option from Excel or Google Sheets to auto-fill all form fields"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-blue-400" />
+                <span>Auto-Fill from Sheet</span>
+              </button>
+            )}
+
             <button
               onClick={handlePublish}
               disabled={isPublishing}
@@ -803,6 +1119,79 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Quick Sheet Auto-Fill Dialog */}
+        {isSheetQuickFillOpen && (
+          <div className="fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="p-2 rounded-xl bg-blue-100 text-blue-700">
+                    <FileSpreadsheet className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-slate-900 text-sm">Quick Auto-Fill from Spreadsheet</h3>
+                    <p className="text-[11px] text-slate-500">Paste 1 row or option from Excel / Google Sheets</p>
+                  </div>
+                </div>
+                <button 
+                  onClick={() => setIsSheetQuickFillOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-slate-700 block">
+                  Paste Row Cells (Tab-separated or Comma-separated):
+                </label>
+                <textarea
+                  value={sheetQuickFillText}
+                  onChange={(e) => setSheetQuickFillText(e.target.value)}
+                  placeholder="Option 1&#9;Cyber One Tech Park&#9;Commercial&#9;Lease&#9;115&#9;28000&#9;35000&#9;Hyderabad&#9;HITEC City"
+                  rows={4}
+                  className="w-full p-3 rounded-xl border border-slate-300 font-mono text-xs text-slate-800 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <div className="text-[10px] text-slate-500 italic">
+                  💡 Tip: Copy a row from Excel or Google Sheets (Ctrl+C) and paste here (Ctrl+V).
+                </div>
+              </div>
+
+              {sheetFillErrorMsg && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-between gap-2 animate-in fade-in">
+                  <span>{sheetFillErrorMsg}</span>
+                  <button type="button" onClick={() => setSheetFillErrorMsg(null)} className="text-rose-500 hover:text-rose-700 font-bold">✕</button>
+                </div>
+              )}
+
+              {sheetFillSuccessMsg && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2 animate-in fade-in">
+                  <Check className="w-4 h-4 text-emerald-600" />
+                  {sheetFillSuccessMsg}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsSheetQuickFillOpen(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplySheetQuickFill}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-md shadow-blue-600/20"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Auto-Fill Form
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Step Indicator Pills */}
         <div className="px-5 py-3 bg-slate-100 border-b border-slate-200 overflow-x-auto custom-scrollbar flex items-center gap-2">
@@ -1323,7 +1712,7 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
                     </div>
                     <div>
                       <label className="font-bold text-slate-700 block mb-1">Power Backup</label>
-                      <input type="text" value={commercialForm.powerBackup} onChange={(e) => setCommercialForm({...commercialForm, powerBackup: e.target.value})} className="w-full p-2 rounded-xl border bg-white" />
+                      <input type="text" value={typeof commercialForm.powerBackup === 'boolean' ? (commercialForm.powerBackup ? '100% DG Backup' : 'None') : (commercialForm.powerBackup || '')} onChange={(e) => setCommercialForm({...commercialForm, powerBackup: e.target.value})} className="w-full p-2 rounded-xl border bg-white" />
                     </div>
                   </div>
                 </div>
@@ -2427,6 +2816,62 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* Dynamic Financial Projection Card (Maintenance Separately Shown) */}
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white shadow-xl space-y-3 mt-4 border border-slate-700">
+                <div className="flex items-center justify-between border-b border-slate-700/80 pb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="p-1.5 rounded-lg bg-blue-500/20 text-blue-400 font-mono text-xs">₹</span>
+                    <div>
+                      <h4 className="font-bold text-xs text-white">Live Lease & Financial Projection</h4>
+                      <p className="text-[10px] text-slate-400">Calculated on {liveFinancials.areaSqFt.toLocaleString()} sqft ({liveFinancials.areaLabel})</p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-bold px-2.5 py-0.5 rounded-full border border-emerald-500/30">
+                    Maintenance Separately Billed
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 text-xs">
+                  <div className="bg-slate-800/80 p-2.5 rounded-xl border border-slate-700">
+                    <span className="text-[10px] text-slate-400 block font-semibold">Total Rent / Month</span>
+                    <span className="text-sm font-extrabold text-blue-400 font-mono block mt-0.5">
+                      {liveFinancials.formattedMonthlyRent}
+                    </span>
+                    <span className="text-[9px] text-slate-400">₹{liveFinancials.ratePerSqFt}/sqft/mo</span>
+                  </div>
+
+                  <div className="bg-slate-800/80 p-2.5 rounded-xl border border-slate-700">
+                    <span className="text-[10px] text-slate-400 block font-semibold">Total Annual Rent</span>
+                    <span className="text-sm font-extrabold text-emerald-400 font-mono block mt-0.5">
+                      {liveFinancials.formattedAnnualRent}
+                    </span>
+                    <span className="text-[9px] text-slate-400">12 Months Base Rent</span>
+                  </div>
+
+                  <div className="bg-slate-800/80 p-2.5 rounded-xl border border-slate-700">
+                    <span className="text-[10px] text-amber-300/90 block font-semibold">Maintenance (Separately)</span>
+                    <span className="text-sm font-extrabold text-amber-300 font-mono block mt-0.5">
+                      {liveFinancials.hasMaintenance ? liveFinancials.formattedMonthlyMaintenance : '₹0 (Nil)'}
+                    </span>
+                    <span className="text-[9px] text-slate-400">
+                      {liveFinancials.maintenancePerSqFt > 0 ? `₹${liveFinancials.maintenancePerSqFt}/sqft/mo (${liveFinancials.formattedAnnualMaintenance}/yr)` : 'Not specified'}
+                    </span>
+                  </div>
+
+                  <div className="bg-slate-800/80 p-2.5 rounded-xl border border-slate-700">
+                    <span className="text-[10px] text-indigo-300 block font-semibold">Gross Monthly Outflow</span>
+                    <span className="text-sm font-extrabold text-indigo-300 font-mono block mt-0.5">
+                      {liveFinancials.formattedTotalMonthlyOutflow}
+                    </span>
+                    <span className="text-[9px] text-slate-400">Rent + Maintenance</span>
+                  </div>
+                </div>
+
+                <p className="text-[10px] text-slate-400 italic pt-1 border-t border-slate-700/60">
+                  ℹ️ Note: Maintenance charges are listed separately and are not combined with base lease rental on specifications sheets.
+                </p>
+              </div>
             </div>
           )}
 
@@ -2599,25 +3044,28 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
                 <h4 className="text-xs font-bold text-slate-800">Attached Documents</h4>
                 {formData.documents && formData.documents.length > 0 ? (
                   <div className="space-y-1.5">
-                    {formData.documents.map((docName, idx) => (
-                      <div key={idx} className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium flex items-center justify-between">
-                        <span className="flex items-center gap-2">
-                          <Check className="w-4 h-4 text-emerald-600" /> {docName}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFormData(prev => ({
-                              ...prev,
-                              documents: (prev.documents || []).filter((_, i) => i !== idx)
-                            }));
-                          }}
-                          className="text-slate-400 hover:text-rose-600 p-1"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
+                    {formData.documents.map((docItem, idx) => {
+                      const docName = typeof docItem === 'string' ? docItem : docItem?.name || `Document-${idx + 1}`;
+                      return (
+                        <div key={idx} className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium flex items-center justify-between">
+                          <span className="flex items-center gap-2">
+                            <Check className="w-4 h-4 text-emerald-600" /> {docName}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormData(prev => ({
+                                ...prev,
+                                documents: (prev.documents || []).filter((_, i) => i !== idx)
+                              }));
+                            }}
+                            className="text-slate-400 hover:text-rose-600 p-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 italic">
@@ -2791,7 +3239,7 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
               </div>
 
               {/* Summary Pre-Publish Card */}
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-3 max-w-xl mx-auto shadow-inner">
+              <div className="p-5 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-4 max-w-xl mx-auto shadow-inner">
                 <div className="flex items-center justify-between border-b pb-2">
                   <span className="font-bold text-slate-900 text-sm">
                     {formData.title || `${formData.type || 'Commercial'} Property in ${formData.city || 'Hyderabad'}`}
@@ -2801,7 +3249,44 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-slate-600">
+                {/* Financial Summary Highlight */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="p-2.5 bg-blue-50 rounded-xl border border-blue-200">
+                    <span className="text-[10px] text-blue-700 font-bold block uppercase">Total Rent / Month</span>
+                    <span className="text-sm font-extrabold text-blue-950 font-mono block">
+                      {liveFinancials.formattedMonthlyRent}
+                    </span>
+                    <span className="text-[9px] text-blue-600">₹{liveFinancials.ratePerSqFt}/sqft/mo</span>
+                  </div>
+
+                  <div className="p-2.5 bg-emerald-50 rounded-xl border border-emerald-200">
+                    <span className="text-[10px] text-emerald-700 font-bold block uppercase">Total Annual Rent</span>
+                    <span className="text-sm font-extrabold text-emerald-950 font-mono block">
+                      {liveFinancials.formattedAnnualRent}
+                    </span>
+                    <span className="text-[9px] text-emerald-600">12 Months Base</span>
+                  </div>
+
+                  <div className="p-2.5 bg-amber-50 rounded-xl border border-amber-200">
+                    <span className="text-[10px] text-amber-800 font-bold block uppercase">Maintenance (Separate)</span>
+                    <span className="text-sm font-extrabold text-amber-950 font-mono block">
+                      {liveFinancials.hasMaintenance ? liveFinancials.formattedMonthlyMaintenance : '₹0 / mo'}
+                    </span>
+                    <span className="text-[9px] text-amber-700">
+                      {liveFinancials.maintenancePerSqFt > 0 ? `₹${liveFinancials.maintenancePerSqFt}/sqft (${liveFinancials.formattedAnnualMaintenance}/yr)` : 'Nil / Included'}
+                    </span>
+                  </div>
+
+                  <div className="p-2.5 bg-purple-50 rounded-xl border border-purple-200">
+                    <span className="text-[10px] text-purple-700 font-bold block uppercase">Gross Monthly Outflow</span>
+                    <span className="text-sm font-extrabold text-purple-950 font-mono block">
+                      {liveFinancials.formattedTotalMonthlyOutflow}
+                    </span>
+                    <span className="text-[9px] text-purple-600">Rent + Maintenance</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-slate-600 pt-2 border-t border-slate-200">
                   <div>
                     <span className="text-[10px] text-slate-400 block font-semibold uppercase">Location</span>
                     <span className="font-bold text-slate-800">{formData.city || 'Hyderabad'}, {formData.state || 'Telangana'}</span>
@@ -2811,18 +3296,18 @@ export const PropertyWizardModal: React.FC<PropertyWizardModalProps> = ({
                     <span className="font-bold text-emerald-700">{formData.status || 'Available'}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-400 block font-semibold uppercase">Price / Rent</span>
+                    <span className="text-[10px] text-slate-400 block font-semibold uppercase">Area Offerd</span>
                     <span className="font-mono font-bold text-slate-900">
-                      {currency} {(formData.price || warehouseForm.quotedRent || warehouseForm.expectedRentPerSqFt || landForm.totalPrice || commercialForm.baseRentPerSqFt || 0).toLocaleString()}
+                      {liveFinancials.areaSqFt.toLocaleString()} Sq.Ft. ({liveFinancials.areaLabel})
                     </span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-400 block font-semibold uppercase">Area</span>
-                    <span className="font-mono font-bold text-slate-900">
-                      {(formData.carpetAreaSqFt || warehouseForm.totalAreaSqFt || landForm.totalArea || commercialForm.carpetAreaSqFt || 0).toLocaleString()} Sq.Ft
+                    <span className="text-[10px] text-slate-400 block font-semibold uppercase">Availability</span>
+                    <span className="font-bold text-slate-900">
+                      {formData.dateOfAvailability || commercialForm.dateOfAvailability || commercialForm.availability || formData.availability || 'Immediate Possession'}
                     </span>
                   </div>
-                  <div className="col-span-2 pt-1 border-t border-slate-200/80 flex items-center justify-between">
+                  <div className="col-span-2 pt-2 border-t border-slate-200/80 flex items-center justify-between">
                     <div>
                       <span className="text-[10px] text-slate-400 block font-semibold uppercase">Confidential Owner</span>
                       <span className="font-medium text-slate-700">

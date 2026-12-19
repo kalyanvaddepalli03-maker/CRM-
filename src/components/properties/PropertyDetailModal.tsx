@@ -31,6 +31,7 @@ import {
   UserCheck
 } from 'lucide-react';
 import { BaseProperty, PropertyStatus } from '../../types';
+import { calculatePropertyFinancials, formatINR, formatINRCompact } from '../../utils/propertyFinancials';
 
 interface PropertyDetailModalProps {
   property: BaseProperty | null;
@@ -53,10 +54,42 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   onEditProperty,
   onDeleteProperty
 }) => {
-  if (!property) return null;
-
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+
+  if (!property) return null;
+
+  const handleDownloadDoc = (doc: { name: string; size: string; type: string; url?: string }) => {
+    try {
+      const a = document.createElement('a');
+      if (doc.url && /^(https?:|data:|blob:)/i.test(doc.url)) {
+        a.href = doc.url;
+        a.download = doc.name;
+        a.rel = 'noopener noreferrer';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } else {
+        const blob = new Blob(
+          [`Property: ${property.title} (${property.code})\nDocument: ${doc.name}\nType: ${doc.type}\nSize: ${doc.size}\n`],
+          { type: 'text/plain;charset=utf-8' }
+        );
+        const objectUrl = URL.createObjectURL(blob);
+        a.href = objectUrl;
+        a.download = `${doc.name.replace(/[^a-zA-Z0-9._-]/g, '_')}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(objectUrl);
+      }
+      setDownloadNotice(`Downloaded ${doc.name}`);
+      setTimeout(() => setDownloadNotice(null), 3000);
+    } catch {
+      setDownloadNotice(`Unable to download ${doc.name}`);
+      setTimeout(() => setDownloadNotice(null), 3000);
+    }
+  };
 
   const images = property.images && property.images.length > 0
     ? property.images
@@ -263,6 +296,91 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
               </div>
             )}
           </div>
+
+          {/* FINANCIAL & COMMERCIAL TERMS BREAKDOWN (TOTAL RENT / MO, ANNUAL RENT, MAINTENANCE SEPARATE) */}
+          {(() => {
+            const financials = calculatePropertyFinancials(property);
+            return (
+              <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950 border border-slate-800 text-white space-y-4 shadow-xl">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                  <div className="flex items-center gap-2">
+                    <div className="p-2 rounded-xl bg-blue-500/20 text-blue-400 border border-blue-400/30">
+                      <DollarSign className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-white">Commercial Financials &amp; Outflow Breakdown</h3>
+                      <p className="text-[11px] text-slate-400">Total rent per month, annual rent, and separately itemized maintenance charges</p>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-extrabold text-[10px] border border-emerald-500/30 font-mono">
+                    {financials.isLease ? 'Commercial Lease Outflow' : 'Capital Sale'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  {/* Total Rent Per Month */}
+                  <div className="p-3.5 bg-slate-800/90 rounded-xl border border-slate-700/80 space-y-1">
+                    <span className="text-[10px] font-bold text-blue-400 uppercase tracking-wider block">Total Rent / Month</span>
+                    <div className="text-lg font-black text-white font-mono">{financials.formattedMonthlyRent}</div>
+                    <div className="text-[10px] text-slate-400 flex justify-between">
+                      <span>Base Rate:</span>
+                      <span className="font-mono text-slate-300 font-bold">₹{financials.ratePerSqFt}/sqft/mo</span>
+                    </div>
+                  </div>
+
+                  {/* Total Annual Rent */}
+                  <div className="p-3.5 bg-slate-800/90 rounded-xl border border-slate-700/80 space-y-1">
+                    <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block">Total Annual Rent</span>
+                    <div className="text-lg font-black text-emerald-300 font-mono">{financials.formattedAnnualRent}</div>
+                    <div className="text-[10px] text-slate-400 flex justify-between">
+                      <span>Calculated As:</span>
+                      <span className="font-mono text-slate-300 font-bold">12 Months Base</span>
+                    </div>
+                  </div>
+
+                  {/* Maintenance Charges (Shown Separately) */}
+                  <div className="p-3.5 bg-amber-950/40 rounded-xl border border-amber-500/40 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block">Maintenance (Separate)</span>
+                      <span className="text-[9px] bg-amber-400/20 text-amber-300 px-1.5 py-0.5 rounded font-bold">Itemized</span>
+                    </div>
+                    <div className="text-lg font-black text-amber-300 font-mono">
+                      {financials.hasMaintenance ? financials.formattedMonthlyMaintenance : '₹0 / mo'}
+                    </div>
+                    <div className="text-[10px] text-amber-200/70 flex justify-between">
+                      <span>Annual CAM:</span>
+                      <span className="font-mono text-amber-300 font-bold">{financials.formattedAnnualMaintenance}/yr</span>
+                    </div>
+                    <div className="text-[9px] text-amber-400/80 font-mono pt-0.5">
+                      Rate: ₹{financials.maintenancePerSqFt}/sqft/mo
+                    </div>
+                  </div>
+
+                  {/* Gross Monthly Outflow */}
+                  <div className="p-3.5 bg-blue-900/40 rounded-xl border border-blue-500/40 space-y-1">
+                    <span className="text-[10px] font-bold text-blue-300 uppercase tracking-wider block">Gross Total Monthly</span>
+                    <div className="text-lg font-black text-blue-200 font-mono">{financials.formattedTotalMonthlyOutflow}</div>
+                    <div className="text-[10px] text-slate-400 flex justify-between">
+                      <span>Gross Annual:</span>
+                      <span className="font-mono text-blue-200 font-bold">{financials.formattedTotalAnnualOutflow}</span>
+                    </div>
+                    <div className="text-[9px] text-blue-300/80">Rent + Maintenance</div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-800">
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-500">Effective Area:</span>
+                    <span className="font-bold text-white font-mono">{financials.areaSqFt.toLocaleString()} sqft</span>
+                    <span className="text-slate-500">({financials.areaLabel})</span>
+                  </div>
+                  <div className="text-slate-400">
+                    * Maintenance charges are billed separately per building association rules.
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* DYNAMIC CATEGORY-SPECIFIC SPECIFICATIONS SHEET */}
           
@@ -972,8 +1090,9 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                       </div>
                     </div>
                     <button 
-                      onClick={() => alert(`Downloading ${doc.name}...`)}
+                      onClick={() => handleDownloadDoc(doc)}
                       className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-blue-50 hover:text-blue-600 transition"
+                      title={`Download ${doc.name}`}
                     >
                       <Download className="w-4 h-4" />
                     </button>
@@ -982,6 +1101,11 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
               </div>
             ) : (
               <p className="text-xs text-slate-400 italic">No sanctioned documents uploaded for this listing yet.</p>
+            )}
+            {downloadNotice && (
+              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+                {downloadNotice}
+              </div>
             )}
           </div>
 

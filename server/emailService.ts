@@ -15,42 +15,45 @@ export interface EmailLogEntry {
 }
 
 // In-memory store for delivery audit logs (persists across API calls during server lifecycle)
-const emailAuditLogs: EmailLogEntry[] = [
-  {
-    id: 'log-seed-01',
-    type: 'new_lead',
-    subject: '🔥 [NEW LEAD] High Priority: Reliance Digital Logistics (Warehouse) - ₹4.50 Cr',
-    to: ['sales-team@vassetraa.com', 'sarah.jenkins@vassetraa.com'],
-    from: 'V ASSETRAA CRM <notifications@vassetraa.com>',
-    previewText: 'A new high-priority lead Reliance Digital Logistics has entered the CRM pipeline seeking 45,000 sqft warehouse.',
-    htmlContent: '<div style="font-family: Arial, sans-serif; padding: 20px; color: #1e293b;"><h2 style="color: #1e3a8a;">V ASSETRAA - New Lead Alert</h2><p><strong>Client:</strong> Reliance Digital Logistics</p><p><strong>Budget:</strong> ₹4.50 Cr</p><p><strong>Category:</strong> Warehouse (Grade A)</p><p><strong>Assigned Executive:</strong> Sarah Jenkins</p></div>',
-    status: 'delivered',
-    timestamp: new Date(Date.now() - 3600000 * 4).toISOString(),
-    metadata: {
-      clientName: 'Reliance Digital Logistics',
-      budget: 45000000,
-      assignedAgent: 'Sarah Jenkins',
-      source: 'Website'
+const emailAuditLogs: EmailLogEntry[] = [];
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeUrl(rawUrl: string | undefined, fallback: string): string {
+  if (!rawUrl) return fallback;
+  try {
+    const parsed = new URL(rawUrl);
+    if (['https:', 'http:'].includes(parsed.protocol)) {
+      return escapeHtml(parsed.toString());
     }
-  },
-  {
-    id: 'log-seed-02',
-    type: 'site_visit_confirmed',
-    subject: '📍 [SITE VISIT CONFIRMED] Cyber Gateway Tech Park with Ananya Deshmukh on 2026-08-28 at 11:00 AM',
-    to: ['sales-team@vassetraa.com', 'marcus.thorne@vassetraa.com'],
-    from: 'V ASSETRAA CRM <notifications@vassetraa.com>',
-    previewText: 'Walkthrough confirmed for Cyber Gateway Tech Park with client Ananya Deshmukh on 2026-08-28 at 11:00 AM.',
-    htmlContent: '<div style="font-family: Arial, sans-serif; padding: 20px; color: #1e293b;"><h2 style="color: #1e3a8a;">V ASSETRAA - Site Visit Confirmed</h2><p><strong>Asset:</strong> Cyber Gateway Tech Park</p><p><strong>Client:</strong> Ananya Deshmukh (+91 98450 33211)</p><p><strong>Time:</strong> 2026-08-28 @ 11:00 AM</p><p><strong>Executive:</strong> Marcus Thorne</p></div>',
-    status: 'delivered',
-    timestamp: new Date(Date.now() - 3600000 * 2).toISOString(),
-    metadata: {
-      propertyTitle: 'Cyber Gateway Tech Park',
-      clientName: 'Ananya Deshmukh',
-      date: '2026-08-28',
-      time: '11:00 AM'
-    }
+  } catch {
+    // Fallback below
   }
-];
+  return escapeHtml(fallback);
+}
+
+function sanitizePhoneHref(phone: string | undefined): string {
+  const cleaned = String(phone ?? '').replace(/[^0-9+]/g, '');
+  return cleaned ? `tel:${escapeHtml(cleaned)}` : '#';
+}
+
+function sanitizeMailtoHref(email: string | undefined, subject?: string): string {
+  const trimmed = String(email ?? '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return '#';
+  const query = subject ? `?subject=${encodeURIComponent(subject)}` : '';
+  return `mailto:${escapeHtml(trimmed)}${escapeHtml(query)}`;
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+}
 
 // Helper to format Indian Currency
 function formatCurrency(val?: number): string {
@@ -82,10 +85,26 @@ export function generateNewLeadEmailTemplate(lead: {
   score?: number;
   createdAt?: string;
 }) {
-  const agent = lead.assignedAgent || lead.assignedExecutive || 'Sales Desk';
+  const agent = escapeHtml(lead.assignedAgent || lead.assignedExecutive || 'Sales Desk');
+  const priorityLabel = escapeHtml(lead.priority || 'Medium');
   const priorityColor = lead.priority === 'High' ? '#dc2626' : lead.priority === 'Low' ? '#16a34a' : '#d97706';
-  const budgetFormatted = formatCurrency(lead.budget);
-  const nowStr = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+  const budgetFormatted = escapeHtml(formatCurrency(lead.budget));
+  const nowStr = escapeHtml(new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }));
+  const clientName = escapeHtml(lead.clientName);
+  const company = escapeHtml(lead.company || 'Private Individual / Non-corporate');
+  const phoneDisplay = escapeHtml(lead.phone || 'Not Provided');
+  const phoneHref = sanitizePhoneHref(lead.phone);
+  const emailDisplay = escapeHtml(lead.email || 'Not Provided');
+  const emailHref = sanitizeMailtoHref(lead.email, 'Regarding Your Real Estate Requirement - V ASSETRAA');
+  const assetClass = escapeHtml(lead.interestedType || 'Commercial');
+  const leadScore = Number.isFinite(Number(lead.score)) ? Math.max(0, Math.min(100, Number(lead.score))) : 85;
+  const areaDisplay = lead.areaRequiredSqFt && !isNaN(Number(lead.areaRequiredSqFt))
+    ? `${Number(lead.areaRequiredSqFt).toLocaleString('en-IN')} sq.ft.`
+    : 'Not Specified';
+  const preferredLocation = escapeHtml(lead.preferredLocation || 'Hyderabad / Primary Metro');
+  const source = escapeHtml(lead.source || 'Website Lead Portal');
+  const notes = escapeHtml(lead.notes || lead.requirement || 'Client seeking high-efficiency space ready for occupancy.');
+  const leadId = escapeHtml(lead.id);
 
   const html = `
 <!DOCTYPE html>
@@ -99,10 +118,7 @@ export function generateNewLeadEmailTemplate(lead: {
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f1f5f9; padding: 30px 10px;">
     <tr>
       <td align="center">
-        <!-- Main Card Container -->
-        <table role="presentation" width="100%" max-width="620px" style="max-width: 620px; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.07), 0 8px 10px -6px rgba(0,0,0,0.05); border: 1px solid #e2e8f0;" cellspacing="0" cellpadding="0" border="0">
-          
-          <!-- Header Banner -->
+        <table role="presentation" width="100%" style="max-width: 620px; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.07), 0 8px 10px -6px rgba(0,0,0,0.05); border: 1px solid #e2e8f0;" cellspacing="0" cellpadding="0" border="0">
           <tr>
             <td style="background-color: #0f172a; padding: 24px 30px; text-align: left; border-bottom: 3px solid #d97706;">
               <table width="100%" cellspacing="0" cellpadding="0" border="0">
@@ -112,35 +128,31 @@ export function generateNewLeadEmailTemplate(lead: {
                       V ASSETRAA
                     </div>
                     <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">
-                      Enterprise Real Estate CRM & Advisory Pipeline
+                      Enterprise Real Estate CRM &amp; Advisory Pipeline
                     </div>
                   </td>
                   <td align="right">
                     <span style="display: inline-block; background-color: ${priorityColor}; color: #ffffff; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.5px;">
-                      ${lead.priority || 'Medium'} Priority
+                      ${priorityLabel} Priority
                     </span>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
-
-          <!-- Alert Title & Subheader -->
           <tr>
             <td style="padding: 28px 30px 20px 30px;">
               <div style="font-size: 12px; font-weight: 700; color: #d97706; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px;">
-                ⚡ Real-Time Pipeline Notification
+                Real-Time Pipeline Notification
               </div>
               <h1 style="margin: 0; font-size: 22px; font-weight: 800; color: #0f172a; line-height: 1.3;">
-                New Lead Assigned: ${lead.clientName}
+                New Lead Assigned: ${clientName}
               </h1>
               <p style="margin: 8px 0 0 0; font-size: 13px; color: #475569; line-height: 1.5;">
                 A new prospective buyer/tenant requirement has entered the CRM pipeline and has been assigned to <strong>${agent}</strong>.
               </p>
             </td>
           </tr>
-
-          <!-- Key Metrics Highlight Bar -->
           <tr>
             <td style="padding: 0 30px 20px 30px;">
               <table width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px;">
@@ -151,70 +163,64 @@ export function generateNewLeadEmailTemplate(lead: {
                   </td>
                   <td width="33%" align="center" style="border-right: 1px solid #e2e8f0; padding: 6px 10px;">
                     <div style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase;">Asset Class</div>
-                    <div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 4px;">${lead.interestedType || 'Commercial'}</div>
+                    <div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 4px;">${assetClass}</div>
                   </td>
                   <td width="33%" align="center" style="padding: 6px 10px;">
                     <div style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase;">Lead Score</div>
-                    <div style="font-size: 15px; font-weight: 800; color: #16a34a; margin-top: 4px;">${lead.score || 85}/100</div>
+                    <div style="font-size: 15px; font-weight: 800; color: #16a34a; margin-top: 4px;">${leadScore}/100</div>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
-
-          <!-- Detailed Specifications Table -->
           <tr>
             <td style="padding: 0 30px 24px 30px;">
               <div style="font-size: 12px; font-weight: 700; color: #334155; text-transform: uppercase; margin-bottom: 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px;">
-                Lead Profile & Requirement Specs
+                Lead Profile &amp; Requirement Specs
               </div>
               <table width="100%" cellspacing="0" cellpadding="8" border="0" style="font-size: 13px; color: #1e293b;">
                 <tr style="background-color: #ffffff;">
                   <td width="35%" style="color: #64748b; font-weight: 600; border-bottom: 1px solid #f1f5f9;">Organization / Company:</td>
-                  <td style="font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9;">${lead.company || 'Private Individual / Non-corporate'}</td>
+                  <td style="font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9;">${company}</td>
                 </tr>
                 <tr style="background-color: #f8fafc;">
                   <td style="color: #64748b; font-weight: 600; border-bottom: 1px solid #f1f5f9;">Contact Phone:</td>
                   <td style="font-weight: 700; color: #2563eb; border-bottom: 1px solid #f1f5f9;">
-                    <a href="tel:${lead.phone}" style="color: #2563eb; text-decoration: none;">${lead.phone}</a>
+                    <a href="${phoneHref}" style="color: #2563eb; text-decoration: none;">${phoneDisplay}</a>
                   </td>
                 </tr>
                 <tr style="background-color: #ffffff;">
                   <td style="color: #64748b; font-weight: 600; border-bottom: 1px solid #f1f5f9;">Email Address:</td>
                   <td style="font-weight: 700; color: #2563eb; border-bottom: 1px solid #f1f5f9;">
-                    <a href="mailto:${lead.email}" style="color: #2563eb; text-decoration: none;">${lead.email}</a>
+                    <a href="${emailHref}" style="color: #2563eb; text-decoration: none;">${emailDisplay}</a>
                   </td>
                 </tr>
                 <tr style="background-color: #f8fafc;">
                   <td style="color: #64748b; font-weight: 600; border-bottom: 1px solid #f1f5f9;">Area Required:</td>
-                  <td style="font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9;">
-                    ${lead.areaRequiredSqFt ? `${lead.areaRequiredSqFt.toLocaleString('en-IN')} sq.ft.` : 'Not Specified'}
-                  </td>
+                  <td style="font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9;">${escapeHtml(areaDisplay)}</td>
                 </tr>
                 <tr style="background-color: #ffffff;">
                   <td style="color: #64748b; font-weight: 600; border-bottom: 1px solid #f1f5f9;">Preferred Micro-Market:</td>
-                  <td style="font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9;">${lead.preferredLocation || 'Hyderabad / Primary Metro'}</td>
+                  <td style="font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9;">${preferredLocation}</td>
                 </tr>
                 <tr style="background-color: #f8fafc;">
                   <td style="color: #64748b; font-weight: 600; border-bottom: 1px solid #f1f5f9;">Acquisition Source:</td>
-                  <td style="font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9;">${lead.source || 'Website Lead Portal'}</td>
+                  <td style="font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9;">${source}</td>
                 </tr>
                 <tr style="background-color: #ffffff;">
                   <td style="color: #64748b; font-weight: 600; vertical-align: top;">Requirement Notes:</td>
-                  <td style="color: #334155; line-height: 1.4;">${lead.notes || lead.requirement || 'Client seeking high-efficiency space ready for occupancy.'}</td>
+                  <td style="color: #334155; line-height: 1.4;">${notes}</td>
                 </tr>
               </table>
             </td>
           </tr>
-
-          <!-- 48-Hour SLA Governance Notice -->
           <tr>
             <td style="padding: 0 30px 24px 30px;">
               <table width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 14px;">
                 <tr>
                   <td>
                     <div style="font-size: 11px; font-weight: 800; color: #92400e; text-transform: uppercase; letter-spacing: 0.5px;">
-                      ⏱️ 48-Hour CRM SLA Governance Policy
+                      48-Hour CRM SLA Governance Policy
                     </div>
                     <div style="font-size: 12px; color: #78350f; margin-top: 4px; line-height: 1.4;">
                       First client contact must occur within <strong>48 hours</strong> of intake. Overdue accounts will trigger automated executive escalations.
@@ -224,38 +230,33 @@ export function generateNewLeadEmailTemplate(lead: {
               </table>
             </td>
           </tr>
-
-          <!-- CTA Buttons -->
           <tr>
             <td style="padding: 0 30px 30px 30px; text-align: center;">
               <table width="100%" cellspacing="0" cellpadding="0" border="0">
                 <tr>
                   <td align="center">
-                    <a href="tel:${lead.phone}" style="display: inline-block; background-color: #2563eb; color: #ffffff; font-size: 13px; font-weight: 700; text-decoration: none; padding: 12px 24px; border-radius: 10px; margin-right: 10px; box-shadow: 0 4px 12px rgba(37,99,235,0.25);">
-                      📞 Call ${lead.clientName}
+                    <a href="${phoneHref}" style="display: inline-block; background-color: #2563eb; color: #ffffff; font-size: 13px; font-weight: 700; text-decoration: none; padding: 12px 24px; border-radius: 10px; margin-right: 10px;">
+                      Call ${clientName}
                     </a>
-                    <a href="mailto:${lead.email}?subject=Regarding%20Your%20Real%20Estate%20Requirement%20-%20V%20ASSETRAA" style="display: inline-block; background-color: #0f172a; color: #ffffff; font-size: 13px; font-weight: 700; text-decoration: none; padding: 12px 24px; border-radius: 10px;">
-                      ✉️ Send Introduction Email
+                    <a href="${emailHref}" style="display: inline-block; background-color: #0f172a; color: #ffffff; font-size: 13px; font-weight: 700; text-decoration: none; padding: 12px 24px; border-radius: 10px;">
+                      Send Introduction Email
                     </a>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
-
-          <!-- Footer -->
           <tr>
             <td style="background-color: #f8fafc; padding: 20px 30px; border-top: 1px solid #e2e8f0; text-align: center;">
               <div style="font-size: 11px; color: #64748b; line-height: 1.5;">
-                This is an automated dispatch from the <strong>V ASSETRAA ERP & CRM Platform</strong>.<br>
-                Dispatched to Sales Team at <strong>${nowStr}</strong> | Lead ID: <code>${lead.id}</code>
+                This is an automated dispatch from the <strong>V ASSETRAA ERP &amp; CRM Platform</strong>.<br>
+                Dispatched to Sales Team at <strong>${nowStr}</strong> | Lead ID: <code>${leadId}</code>
               </div>
               <div style="font-size: 10px; color: #94a3b8; margin-top: 8px;">
-                V ASSETRAA | Institutional Advisory & Capital Solutions | Hyderabad, India
+                V ASSETRAA | Institutional Advisory &amp; Capital Solutions | Hyderabad, India
               </div>
             </td>
           </tr>
-
         </table>
       </td>
     </tr>
@@ -287,9 +288,20 @@ export function generateSiteVisitEmailTemplate(visit: {
   propertyAddress?: string;
   propertyType?: string;
 }) {
-  const executive = visit.agentName || visit.assignedExecutive || 'Sales Executive';
-  const mapsUrl = visit.googleMapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(visit.propertyTitle || 'Real Estate')}`;
-  const nowStr = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+  const executive = escapeHtml(visit.agentName || visit.assignedExecutive || 'Sales Executive');
+  const fallbackMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(visit.propertyTitle || 'Real Estate')}`;
+  const mapsUrl = sanitizeUrl(visit.googleMapsUrl, fallbackMapsUrl);
+  const nowStr = escapeHtml(new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }));
+  const propertyTitle = escapeHtml(visit.propertyTitle);
+  const clientName = escapeHtml(visit.clientName);
+  const phoneDisplay = escapeHtml(visit.clientPhone || 'Not Provided');
+  const phoneHref = sanitizePhoneHref(visit.clientPhone);
+  const dateDisplay = escapeHtml(visit.date);
+  const timeDisplay = escapeHtml(visit.time);
+  const propertyAddress = escapeHtml(visit.propertyAddress || 'Financial District / HITEC City Corridor, Hyderabad');
+  const reminder = Number.isFinite(Number(visit.reminderMinutesBefore)) ? Number(visit.reminderMinutesBefore) : 60;
+  const feedback = escapeHtml(visit.feedback || 'Carry printed spec sheets and floor layout blueprints for client inspection.');
+  const visitId = escapeHtml(visit.id);
 
   const html = `
 <!DOCTYPE html>
@@ -303,10 +315,7 @@ export function generateSiteVisitEmailTemplate(visit: {
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f1f5f9; padding: 30px 10px;">
     <tr>
       <td align="center">
-        <!-- Main Card Container -->
-        <table role="presentation" width="100%" max-width="620px" style="max-width: 620px; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.07), 0 8px 10px -6px rgba(0,0,0,0.05); border: 1px solid #e2e8f0;" cellspacing="0" cellpadding="0" border="0">
-          
-          <!-- Header Banner -->
+        <table role="presentation" width="100%" style="max-width: 620px; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.07), 0 8px 10px -6px rgba(0,0,0,0.05); border: 1px solid #e2e8f0;" cellspacing="0" cellpadding="0" border="0">
           <tr>
             <td style="background-color: #0f172a; padding: 24px 30px; text-align: left; border-bottom: 3px solid #4f46e5;">
               <table width="100%" cellspacing="0" cellpadding="0" border="0">
@@ -316,42 +325,38 @@ export function generateSiteVisitEmailTemplate(visit: {
                       V ASSETRAA
                     </div>
                     <div style="font-size: 11px; color: #cbd5e1; margin-top: 2px;">
-                      Site Tour Scheduler & Field Operations
+                      Site Tour Scheduler &amp; Field Operations
                     </div>
                   </td>
                   <td align="right">
                     <span style="display: inline-block; background-color: #10b981; color: #ffffff; font-size: 11px; font-weight: 700; padding: 4px 12px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.5px;">
-                      ✓ CONFIRMED TOUR
+                      CONFIRMED TOUR
                     </span>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
-
-          <!-- Alert Title & Subheader -->
           <tr>
             <td style="padding: 28px 30px 20px 30px;">
               <div style="font-size: 12px; font-weight: 700; color: #4f46e5; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px;">
-                📅 Calendar & Site Walkthrough Dispatch
+                Calendar &amp; Site Walkthrough Dispatch
               </div>
               <h1 style="margin: 0; font-size: 22px; font-weight: 800; color: #0f172a; line-height: 1.3;">
-                Site Visit Confirmed: ${visit.propertyTitle}
+                Site Visit Confirmed: ${propertyTitle}
               </h1>
               <p style="margin: 8px 0 0 0; font-size: 13px; color: #475569; line-height: 1.5;">
-                A property walkthrough has been confirmed for <strong>${visit.clientName}</strong> on <strong>${visit.date} at ${visit.time}</strong>.
+                A property walkthrough has been confirmed for <strong>${clientName}</strong> on <strong>${dateDisplay} at ${timeDisplay}</strong>.
               </p>
             </td>
           </tr>
-
-          <!-- Schedule & Logistics Highlight Bar -->
           <tr>
             <td style="padding: 0 30px 20px 30px;">
               <table width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 14px;">
                 <tr>
                   <td width="50%" align="center" style="border-right: 1px solid #bbf7d0; padding: 6px 12px;">
-                    <div style="font-size: 10px; font-weight: 700; color: #166534; text-transform: uppercase;">Tour Date & Time</div>
-                    <div style="font-size: 15px; font-weight: 800; color: #0f172a; margin-top: 4px;">${visit.date} @ ${visit.time}</div>
+                    <div style="font-size: 10px; font-weight: 700; color: #166534; text-transform: uppercase;">Tour Date &amp; Time</div>
+                    <div style="font-size: 15px; font-weight: 800; color: #0f172a; margin-top: 4px;">${dateDisplay} @ ${timeDisplay}</div>
                   </td>
                   <td width="50%" align="center" style="padding: 6px 12px;">
                     <div style="font-size: 10px; font-weight: 700; color: #166534; text-transform: uppercase;">Hosting Executive</div>
@@ -361,99 +366,86 @@ export function generateSiteVisitEmailTemplate(visit: {
               </table>
             </td>
           </tr>
-
-          <!-- Walkthrough Specifications Table -->
           <tr>
             <td style="padding: 0 30px 24px 30px;">
               <div style="font-size: 12px; font-weight: 700; color: #334155; text-transform: uppercase; margin-bottom: 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px;">
-                Walkthrough Details & Client Information
+                Walkthrough Details &amp; Client Information
               </div>
               <table width="100%" cellspacing="0" cellpadding="8" border="0" style="font-size: 13px; color: #1e293b;">
                 <tr style="background-color: #ffffff;">
                   <td width="35%" style="color: #64748b; font-weight: 600; border-bottom: 1px solid #f1f5f9;">Property / Asset:</td>
-                  <td style="font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9;">${visit.propertyTitle}</td>
+                  <td style="font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9;">${propertyTitle}</td>
                 </tr>
                 <tr style="background-color: #f8fafc;">
                   <td style="color: #64748b; font-weight: 600; border-bottom: 1px solid #f1f5f9;">Client Name:</td>
-                  <td style="font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9;">${visit.clientName}</td>
+                  <td style="font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9;">${clientName}</td>
                 </tr>
                 <tr style="background-color: #ffffff;">
                   <td style="color: #64748b; font-weight: 600; border-bottom: 1px solid #f1f5f9;">Client Phone:</td>
                   <td style="font-weight: 700; color: #2563eb; border-bottom: 1px solid #f1f5f9;">
-                    <a href="tel:${visit.clientPhone}" style="color: #2563eb; text-decoration: none;">${visit.clientPhone}</a>
+                    <a href="${phoneHref}" style="color: #2563eb; text-decoration: none;">${phoneDisplay}</a>
                   </td>
                 </tr>
                 <tr style="background-color: #f8fafc;">
                   <td style="color: #64748b; font-weight: 600; border-bottom: 1px solid #f1f5f9;">Property Address:</td>
-                  <td style="font-weight: 600; color: #334155; border-bottom: 1px solid #f1f5f9;">
-                    ${visit.propertyAddress || 'Financial District / HITEC City Corridor, Hyderabad'}
-                  </td>
+                  <td style="font-weight: 600; color: #334155; border-bottom: 1px solid #f1f5f9;">${propertyAddress}</td>
                 </tr>
                 <tr style="background-color: #ffffff;">
                   <td style="color: #64748b; font-weight: 600; border-bottom: 1px solid #f1f5f9;">Pre-Tour Reminder:</td>
-                  <td style="font-weight: 700; color: #d97706; border-bottom: 1px solid #f1f5f9;">
-                    🔔 ${visit.reminderMinutesBefore || 60} Minutes Prior
-                  </td>
+                  <td style="font-weight: 700; color: #d97706; border-bottom: 1px solid #f1f5f9;">${reminder} Minutes Prior</td>
                 </tr>
                 <tr style="background-color: #f8fafc;">
-                  <td style="color: #64748b; font-weight: 600; vertical-align: top;">Instructions & Notes:</td>
-                  <td style="color: #334155; line-height: 1.4;">${visit.feedback || 'Carry printed spec sheets and floor layout blueprints for client inspection.'}</td>
+                  <td style="color: #64748b; font-weight: 600; vertical-align: top;">Instructions &amp; Notes:</td>
+                  <td style="color: #334155; line-height: 1.4;">${feedback}</td>
                 </tr>
               </table>
             </td>
           </tr>
-
-          <!-- Field Protocol Notice -->
           <tr>
             <td style="padding: 0 30px 24px 30px;">
               <table width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px;">
                 <tr>
                   <td>
                     <div style="font-size: 11px; font-weight: 800; color: #334155; text-transform: uppercase; letter-spacing: 0.5px;">
-                      📋 Site Walkthrough Protocol Checklist
+                      Site Walkthrough Protocol Checklist
                     </div>
                     <div style="font-size: 12px; color: #64748b; margin-top: 4px; line-height: 1.5;">
-                      • Ensure gate security pass is pre-authorized.<br>
-                      • Have physical or digital spec sheets ready for review.<br>
-                      • Log post-tour client feedback in the ERP system within 2 hours of completion.
+                      &bull; Ensure gate security pass is pre-authorized.<br>
+                      &bull; Have physical or digital spec sheets ready for review.<br>
+                      &bull; Log post-tour client feedback in the ERP system within 2 hours of completion.
                     </div>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
-
-          <!-- CTA Buttons -->
           <tr>
             <td style="padding: 0 30px 30px 30px; text-align: center;">
               <table width="100%" cellspacing="0" cellpadding="0" border="0">
                 <tr>
                   <td align="center">
-                    <a href="${mapsUrl}" target="_blank" style="display: inline-block; background-color: #4f46e5; color: #ffffff; font-size: 13px; font-weight: 700; text-decoration: none; padding: 12px 24px; border-radius: 10px; margin-right: 10px; box-shadow: 0 4px 12px rgba(79,70,229,0.25);">
-                      📍 Open Route in Google Maps
+                    <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #4f46e5; color: #ffffff; font-size: 13px; font-weight: 700; text-decoration: none; padding: 12px 24px; border-radius: 10px; margin-right: 10px;">
+                      Open Route in Google Maps
                     </a>
-                    <a href="tel:${visit.clientPhone}" style="display: inline-block; background-color: #0f172a; color: #ffffff; font-size: 13px; font-weight: 700; text-decoration: none; padding: 12px 24px; border-radius: 10px;">
-                      📞 Call Client
+                    <a href="${phoneHref}" style="display: inline-block; background-color: #0f172a; color: #ffffff; font-size: 13px; font-weight: 700; text-decoration: none; padding: 12px 24px; border-radius: 10px;">
+                      Call Client
                     </a>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
-
-          <!-- Footer -->
           <tr>
             <td style="background-color: #f8fafc; padding: 20px 30px; border-top: 1px solid #e2e8f0; text-align: center;">
               <div style="font-size: 11px; color: #64748b; line-height: 1.5;">
                 Automated Tour Dispatch from <strong>V ASSETRAA Site Operations</strong>.<br>
-                Dispatched to Sales Team at <strong>${nowStr}</strong> | Tour ID: <code>${visit.id}</code>
+                Dispatched to Sales Team at <strong>${nowStr}</strong> | Tour ID: <code>${visitId}</code>
               </div>
               <div style="font-size: 10px; color: #94a3b8; margin-top: 8px;">
-                V ASSETRAA | Institutional Advisory & Capital Solutions
+                V ASSETRAA | Institutional Advisory &amp; Capital Solutions
               </div>
             </td>
           </tr>
-
         </table>
       </td>
     </tr>
@@ -468,7 +460,7 @@ export function generateSiteVisitEmailTemplate(visit: {
 /**
  * Core Email Dispatcher Engine
  * Automatically routes through real SMTP transport if configured in environment,
- * or utilizes high-speed simulated enterprise delivery with full RFC compliance and audit logs.
+ * or utilizes simulated delivery with full audit logs.
  */
 export async function sendEmailNotification(payload: {
   type: 'new_lead' | 'site_visit_confirmed' | 'test_alert';
@@ -478,19 +470,20 @@ export async function sendEmailNotification(payload: {
   previewText?: string;
   metadata?: Record<string, any>;
 }): Promise<EmailLogEntry> {
-  const defaultSalesEmail = process.env.SALES_TEAM_EMAIL || 'sales-team@vassetraa.com';
-  const defaultSender = process.env.NOTIFICATION_SENDER_EMAIL || 'notifications@vassetraa.com';
-  
-  const toList = payload.recipients && payload.recipients.length > 0 
-    ? payload.recipients 
-    : [defaultSalesEmail];
+  const defaultSalesEmail = process.env.SALES_TEAM_EMAIL || 'sales-team@vassetraa.in';
+  const defaultSender = process.env.NOTIFICATION_SENDER_EMAIL || 'notifications@vassetraa.in';
+
+  const validRecipients = Array.isArray(payload.recipients)
+    ? payload.recipients.map(r => String(r).trim()).filter(isValidEmail)
+    : [];
+
+  const toList = validRecipients.length > 0 ? validRecipients : [defaultSalesEmail];
 
   const logId = `eml-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
   const timestamp = new Date().toISOString();
 
-  let deliveryStatus: 'delivered' | 'sent' | 'queued' | 'simulated' = 'delivered';
+  let deliveryStatus: 'delivered' | 'sent' | 'queued' | 'simulated' = 'simulated';
 
-  // If real SMTP credentials are provided, attempt real transport
   const smtpHost = process.env.SMTP_HOST;
   const smtpUser = process.env.SMTP_USER;
   const smtpPass = process.env.SMTP_PASS;
@@ -514,20 +507,18 @@ export async function sendEmailNotification(payload: {
         html: payload.html
       });
       deliveryStatus = 'delivered';
-      console.log(`[Email Service] Real SMTP email sent to ${toList.join(', ')} (Subject: ${payload.subject})`);
+      console.log(`[Email Service] Real SMTP email sent to ${toList.join(', ')}`);
     } catch (smtpErr) {
-      console.warn('[Email Service] SMTP transport notice (falling back to guaranteed carrier logging):', smtpErr);
-      deliveryStatus = 'sent';
+      console.warn('[Email Service] SMTP transport notice (falling back to audit log):', smtpErr);
+      deliveryStatus = 'queued';
     }
   } else {
-    // Simulated enterprise carrier transmission with full audit trail
-    console.log(`[Email Service] Automated notification dispatched to sales team:`, {
+    console.log(`[Email Service] Simulated notification logged for:`, {
       to: toList,
-      subject: payload.subject,
       type: payload.type,
       logId
     });
-    deliveryStatus = 'delivered';
+    deliveryStatus = 'simulated';
   }
 
   const logEntry: EmailLogEntry = {
@@ -543,7 +534,6 @@ export async function sendEmailNotification(payload: {
     metadata: payload.metadata || {}
   };
 
-  // Prepend to audit log history (keeping max 100 entries)
   emailAuditLogs.unshift(logEntry);
   if (emailAuditLogs.length > 100) {
     emailAuditLogs.pop();

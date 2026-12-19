@@ -84,19 +84,6 @@ export const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Format currency helper
-  const formatAmount = (num?: number) => {
-    if (!num) return '';
-    if (currency === 'INR') {
-      if (num >= 10000000) return `₹${(num / 10000000).toFixed(2)} Cr`;
-      if (num >= 100000) return `₹${(num / 100000).toFixed(2)} Lakh`;
-      return `₹${num.toLocaleString('en-IN')}`;
-    }
-    if (num >= 1000000) return `$${(num / 1000000).toFixed(2)}M`;
-    if (num >= 1000) return `$${(num / 1000).toFixed(1)}k`;
-    return `$${num.toLocaleString('en-US')}`;
-  };
-
   // Perform multi-entity search
   const filteredResults = useMemo(() => {
     const q = query.toLowerCase().trim();
@@ -169,6 +156,19 @@ export const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({
     }
     return items;
   }, [filteredResults, activeCategory]);
+
+  // Format currency helper
+  const formatAmount = (num?: number) => {
+    if (!num) return '';
+    if (currency === 'INR') {
+      if (num >= 10000000) return `₹${(num / 10000000).toFixed(2)} Cr`;
+      if (num >= 100000) return `₹${(num / 100000).toFixed(2)} Lakh`;
+      return `₹${num.toLocaleString('en-IN')}`;
+    }
+    if (num >= 1000000) return `$${(num / 1000000).toFixed(2)}M`;
+    if (num >= 1000) return `$${(num / 1000).toFixed(1)}k`;
+    return `$${num.toLocaleString('en-US')}`;
+  };
 
   // Keyboard navigation within the dropdown
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -414,7 +414,7 @@ export const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({
                             key={property.id}
                             onClick={() => handleSelectItem('property', property)}
                             onMouseEnter={() => setSelectedIndex(globalIdx)}
-                            className={`p-2.5 rounded-xl cursor-pointer transition-all flex items-start justify-between gap-3 ${
+                            className={`group p-2.5 rounded-xl cursor-pointer transition-all flex items-start justify-between gap-3 ${
                               isSelected ? 'bg-blue-50/90 border border-blue-200' : 'hover:bg-slate-50 border border-transparent'
                             }`}
                             id={`search-item-prop-${property.id}`}
@@ -507,14 +507,14 @@ export const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({
                             key={client.id}
                             onClick={() => handleSelectItem('client', client)}
                             onMouseEnter={() => setSelectedIndex(globalIdx)}
-                            className={`p-2.5 rounded-xl cursor-pointer transition-all flex items-start justify-between gap-3 ${
+                            className={`group p-2.5 rounded-xl cursor-pointer transition-all flex items-start justify-between gap-3 ${
                               isSelected ? 'bg-emerald-50/90 border border-emerald-200' : 'hover:bg-slate-50 border border-transparent'
                             }`}
                             id={`search-item-client-${client.id}`}
                           >
                             <div className="flex items-start gap-3 flex-1 min-w-0">
                               <div className="w-10 h-10 rounded-full bg-emerald-100 border border-emerald-200 text-emerald-700 font-bold text-xs flex items-center justify-center flex-shrink-0">
-                                {client.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
+                                {(client.name || 'C').trim().split(/\s+/).filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'C'}
                               </div>
 
                               <div className="flex-1 min-w-0">
@@ -601,7 +601,7 @@ export const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({
                             key={lead.id}
                             onClick={() => handleSelectItem('lead', lead)}
                             onMouseEnter={() => setSelectedIndex(globalIdx)}
-                            className={`p-2.5 rounded-xl cursor-pointer transition-all flex items-start justify-between gap-3 ${
+                            className={`group p-2.5 rounded-xl cursor-pointer transition-all flex items-start justify-between gap-3 ${
                               isSelected ? 'bg-amber-50/90 border border-amber-200' : 'hover:bg-slate-50 border border-transparent'
                             }`}
                             id={`search-item-lead-${lead.id}`}

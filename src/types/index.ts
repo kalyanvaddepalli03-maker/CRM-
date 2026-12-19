@@ -262,6 +262,7 @@ export interface WarehouseDetails {
 
   // SECTION 5 – PROPERTY HIGHLIGHTS
   highlights?: string[];
+  otherDetails?: string;
 }
 
 export interface RetailDetails {
@@ -279,6 +280,7 @@ export interface RetailDetails {
   camChargesPerSqFt: number;
   maintenanceMonthly: number;
   expectedFootfallDaily: number;
+  otherDetails?: string;
 }
 
 export type LandCategoryType = 
@@ -483,7 +485,38 @@ export interface Client {
   notes?: string;
 }
 
-export type CRMStage = 'New' | 'Contacted' | 'Meeting' | 'Site Visit' | 'Negotiation' | 'Closed Won' | 'Closed Lost';
+export interface ClientDirectoryRecord {
+  id: string;
+  briefDesc: string;              // 1. Brief Desc
+  name: string;                   // 2. Name
+  email: string;                  // 3. Email
+  mobile: string;                 // 4. Mobile
+  whatsApp: string;               // 5. WhatsApp
+  locality: string;               // 6. Locality
+  requirementBrief: string;       // 7. Requirement Brief By Client
+  saleOrLease: 'SALE' | 'Lease' | 'Both' | string; // 8. SALE / Lease
+  contactedBy: string;            // 9. Contacted By
+  leadDate: string;               // 10. Lead Date
+  budget: string | number;        // 11. Budget
+  leadStatus: 'New' | 'Contacted' | 'In Discussion' | 'Closed' | 'Dropped' | string; // 12. Lead Status
+  followUp1?: string;             // 13. Follow Up 1
+  followUp2?: string;             // 14. Follow Up 2
+  followUp3?: string;             // 15. Follow Up 3
+  lastUpdate?: string;            // 16. Last Update
+  isDuplicate?: boolean;
+  duplicateReason?: string;
+  matchedPropertiesCount?: number;
+  matchedPropertyCodes?: string[];
+}
+
+export interface ImportDirectorySummary {
+  totalDetected: number;
+  successfullyParsed: number;
+  incompleteCount: number;
+  duplicateCount: number;
+}
+
+export type CRMStage = 'New' | 'Contacted' | 'Meeting' | 'Site Visit' | 'Site Visited' | 'Site Visit Scheduled' | 'Requirement Gathering' | 'Negotiation' | 'Closed Won' | 'Closed Lost';
 
 export interface Lead {
   id: string;
@@ -496,7 +529,11 @@ export interface Lead {
   interestedType?: PropertyType;
   preferredLocation?: string;
   budget: number;
+  ratePerSqFt?: number;
+  pricePerSqFt?: number;
   areaRequiredSqFt?: number;
+  offeredSqFt?: number;
+  pipelineValue?: number;
   preferredLocations?: string[];
   assignedExecutive?: string;
   assignedAgent?: string;
@@ -505,10 +542,30 @@ export interface Lead {
   lastContactedAt?: string;
   notes: string;
   status?: CRMStage;
-  stage?: 'New' | 'Contacted' | 'Requirement Gathering' | 'Site Visit Scheduled' | 'Negotiation' | 'Closed Won' | 'Closed Lost' | 'Meeting' | 'Site Visit';
+  stage?: 'New' | 'Contacted' | 'Requirement Gathering' | 'Site Visit Scheduled' | 'Site Visited' | 'Negotiation' | 'Closed Won' | 'Closed Lost' | 'Meeting' | 'Site Visit';
   score: number; // 0-100
   createdAt: string;
   activities?: CRMActivity[];
+  
+  // 16-Field Unified CRM Schema Properties
+  briefDesc?: string;
+  whatsApp?: string;
+  locality?: string;
+  requirementBrief?: string;
+  saleOrLease?: 'SALE' | 'Lease' | 'Both' | string;
+  contactedBy?: string;
+  leadDate?: string;
+  leadStatus?: 'New' | 'Contacted' | 'In Discussion' | 'Closed' | 'Dropped' | string;
+  followUp1?: string;
+  followUp2?: string;
+  followUp3?: string;
+  lastUpdate?: string;
+  isMagicBricks?: boolean;
+  magicBricksLeadId?: string;
+  isDuplicate?: boolean;
+  duplicateReason?: string;
+  matchedPropertiesCount?: number;
+  matchedPropertyCodes?: string[];
 }
 
 export interface CRMActivity {
@@ -548,10 +605,16 @@ export interface Deal {
   propertyTitle: string;
   clientName: string;
   agentName: string;
-  stage: 'Prospecting' | 'Proposal Sent' | 'Legal Verification' | 'Term Sheet Signed' | 'Closed Deal';
-  value: number;
+  stage: 'Prospecting' | 'Proposal Sent' | 'Legal Verification' | 'Term Sheet Signed' | 'Closed Deal' | 'Term Sheet' | 'Negotiation';
+  dealType?: 'Sale' | 'Lease' | 'Rent';
+  pricePerSqFt?: number;
+  offeredSqFt?: number;
+  value: number; // Correct calculation: pricePerSqFt * offeredSqFt
+  monthlyRent?: number;
   expectedCloseDate: string;
-  commission: number;
+  commission: number; // For Sale: 2% of total transaction value | For Lease: 1 Month Rent
+  commissionFormula?: string;
+  notes?: string;
 }
 
 export interface Proposal {

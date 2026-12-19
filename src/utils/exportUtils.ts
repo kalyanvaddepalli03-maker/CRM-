@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { BaseProperty, Client, Lead } from '../types';
+import { calculatePropertyFinancials } from './propertyFinancials';
 
 /**
  * Utility functions for RFC 4180 compliant CSV formatting and file downloading
@@ -52,12 +53,17 @@ export function exportPropertiesToCSV(properties: BaseProperty[], filterContext 
     'Type',
     'Purpose',
     'Status',
-    'Price (INR)',
+    'Rate / Base Price (INR)',
     'Price Unit',
-    'Formatted Price',
+    'Effective Area (sqft / Land)',
+    'Total Rent / Month (INR)',
+    'Total Annual Rent (INR)',
+    'Maintenance / SqFt (INR)',
+    'Monthly Maintenance (INR)',
+    'Annual Maintenance (INR)',
+    'Gross Monthly Outflow (INR)',
     'Carpet Area (sqft)',
     'Super Built-up Area (sqft)',
-    'Land Area / Details',
     'City',
     'State',
     'Address / Micro-Market',
@@ -73,7 +79,9 @@ export function exportPropertiesToCSV(properties: BaseProperty[], filterContext 
       landInfo = `${p.landDetails.totalArea || ''} ${p.landDetails.areaUnit || 'Acres'} (Survey #${p.landDetails.surveyNumber || 'N/A'})`;
     }
 
-    const superBuiltUp = p.superBuiltUpOfferedBuildingSqFt || 
+    const fin = calculatePropertyFinancials(p);
+
+    const superBuiltUpArea = p.superBuiltUpOfferedBuildingSqFt || 
                          p.commercialDetails?.superBuiltUpOfferedBuildingSqFt || 
                          p.superBuiltUpAreaSqFt || 
                          p.builtUpAreaSqFt || 
@@ -90,10 +98,15 @@ export function exportPropertiesToCSV(properties: BaseProperty[], filterContext 
       p.status,
       p.price,
       p.priceUnit || 'Total',
-      formatPriceText(p.price),
+      p.type === 'Land' ? landInfo : `${fin.areaSqFt} sqft (${fin.areaLabel})`,
+      fin.isLease ? fin.formattedMonthlyRent : 'N/A (Sale)',
+      fin.isLease ? fin.formattedAnnualRent : 'N/A (Sale)',
+      fin.maintenancePerSqFt > 0 ? `₹${fin.maintenancePerSqFt}/sqft` : '₹0',
+      fin.formattedMonthlyMaintenance,
+      fin.formattedAnnualMaintenance,
+      fin.formattedTotalMonthlyOutflow,
       p.carpetAreaSqFt || 0,
-      superBuiltUp || 0,
-      landInfo,
+      superBuiltUpArea || 0,
       p.city,
       p.state,
       locationStr,
@@ -198,13 +211,15 @@ export function exportPropertiesToPDF(properties: BaseProperty[], filterContext 
     'Type',
     'Purpose',
     'Status',
-    'Location / City',
     'Area (SqFt / Land)',
-    'Price / Valuation',
-    'Developer / Owner'
+    'Rate / SqFt',
+    'Monthly Rent',
+    'Annual Rent',
+    'Maintenance (Sep)'
   ];
 
   const tableRows = properties.map(p => {
+    const fin = calculatePropertyFinancials(p);
     let areaText = `${(p.carpetAreaSqFt || 0).toLocaleString()} sqft`;
     if (p.type === 'Land' && p.landDetails) {
       areaText = `${p.landDetails.totalArea || 'N/A'} ${p.landDetails.areaUnit || 'Acres'}`;
@@ -219,10 +234,11 @@ export function exportPropertiesToPDF(properties: BaseProperty[], filterContext 
       p.type,
       p.purpose,
       p.status,
-      `${p.city}, ${p.state}`,
       areaText,
-      formatPriceText(p.price),
-      p.developer || 'Direct Owner'
+      p.priceUnit === 'sqft' ? `₹${p.price}/sqft` : formatPriceText(p.price),
+      fin.isLease ? fin.formattedMonthlyRent : 'Sale Asset',
+      fin.isLease ? fin.formattedAnnualRent : 'Sale Asset',
+      fin.hasMaintenance ? `${fin.formattedMonthlyMaintenance}/mo (₹${fin.maintenancePerSqFt}/sft)` : 'Nil / Included'
     ];
   });
 
@@ -422,7 +438,7 @@ export function exportClientsToPDF(clients: Client[], filterContext = 'All Stake
     c.city || 'N/A',
     `${formatPriceText(c.budgetMin)} - ${formatPriceText(c.budgetMax)}`,
     c.status || 'Active',
-    c.createdAt || '2026-08-20'
+    c.createdAt || new Date().toISOString().split('T')[0]
   ]);
 
   autoTable(doc, {
@@ -503,9 +519,10 @@ export function exportLeadsToCSV(
     'Lead Source',
     'Interested Asset Type',
     'Pipeline Stage',
-    'Budget (INR)',
-    'Budget (Formatted)',
-    'Required Area (sqft)',
+    'Rate / Price per SqFt (INR)',
+    'Offered / Required Area (sqft)',
+    'Total Pipeline Value (INR)',
+    'Total Pipeline Value (Formatted)',
     'Preferred Locations',
     'Assigned Agent',
     'Lead Score',
@@ -533,6 +550,10 @@ export function exportLeadsToCSV(
       lastContact = info.lastContactText;
     }
 
+    const offeredSqFt = Number(l.offeredSqFt || l.areaRequiredSqFt || 0);
+    const ratePerSqFt = Number(l.ratePerSqFt || l.pricePerSqFt || (offeredSqFt > 0 && l.budget ? Math.round(l.budget / offeredSqFt) : 0));
+    const pipelineVal = (ratePerSqFt > 0 && offeredSqFt > 0) ? (ratePerSqFt * offeredSqFt) : (l.budget || 0);
+
     return [
       l.id,
       l.clientName,
@@ -542,9 +563,10 @@ export function exportLeadsToCSV(
       l.source || 'Website',
       l.interestedType,
       l.stage || 'New',
-      l.budget || 0,
-      formatPriceText(l.budget),
-      l.areaRequiredSqFt || 0,
+      ratePerSqFt,
+      offeredSqFt,
+      pipelineVal,
+      formatPriceText(pipelineVal),
       (l.preferredLocations || [l.preferredLocation]).filter(Boolean).join('; '),
       l.assignedAgent || 'Unassigned',
       l.score || 80,
@@ -583,7 +605,12 @@ export function exportLeadsToPDF(
   });
 
   // Aggregate Metrics
-  const totalPipelineBudget = leads.reduce((acc, l) => acc + (Number(l.budget) || 0), 0);
+  const totalPipelineBudget = leads.reduce((acc, l) => {
+    const area = Number(l.offeredSqFt || l.areaRequiredSqFt || 0);
+    const rate = Number(l.ratePerSqFt || l.pricePerSqFt || 0);
+    const val = (rate > 0 && area > 0) ? (rate * area) : (Number(l.budget) || 0);
+    return acc + val;
+  }, 0);
   let overdueCount = 0;
   if (getSLAInfo) {
     leads.forEach(l => {
@@ -629,7 +656,7 @@ export function exportLeadsToPDF(
   doc.setFontSize(8);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(71, 85, 105);
-  doc.text('PIPELINE & SLA GOVERNANCE METRICS', 18, 38);
+  doc.text('PIPELINE & SLA GOVERNANCE METRICS (VALUATION: RATE/SQFT × AREA)', 18, 38);
 
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
@@ -639,7 +666,7 @@ export function exportLeadsToPDF(
   doc.text(`${leads.length} Records`, 38, 44);
 
   doc.setFont('helvetica', 'normal');
-  doc.text(`Total Pipeline Budget: `, 72, 44);
+  doc.text(`Total Pipeline Value: `, 72, 44);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(29, 78, 216);
   doc.text(formatPriceText(totalPipelineBudget), 105, 44);
@@ -667,12 +694,13 @@ export function exportLeadsToPDF(
   const tableHeaders = [
     'Lead Name & Company',
     'Asset Type',
-    'Budget',
-    'Area (SqFt)',
+    'Rate / SqFt',
+    'Offered Area',
+    'Pipeline Value (Rate × Area)',
     'Stage',
     'Assigned Agent',
     'Score',
-    '48h SLA Health Status',
+    '48h SLA Status',
     'Last Contact'
   ];
 
@@ -692,11 +720,16 @@ export function exportLeadsToPDF(
       lastContact = info.lastContactText;
     }
 
+    const offeredSqFt = Number(l.offeredSqFt || l.areaRequiredSqFt || 0);
+    const ratePerSqFt = Number(l.ratePerSqFt || l.pricePerSqFt || (offeredSqFt > 0 && l.budget ? Math.round(l.budget / offeredSqFt) : 0));
+    const pipelineVal = (ratePerSqFt > 0 && offeredSqFt > 0) ? (ratePerSqFt * offeredSqFt) : (l.budget || 0);
+
     return [
       `${l.clientName}\n(${l.company || 'Private'})`,
       l.interestedType,
-      formatPriceText(l.budget),
-      l.areaRequiredSqFt ? `${l.areaRequiredSqFt.toLocaleString()} sqft` : 'N/A',
+      ratePerSqFt > 0 ? `Rs.${ratePerSqFt}/sqft` : '—',
+      offeredSqFt ? `${offeredSqFt.toLocaleString()} sqft` : 'N/A',
+      formatPriceText(pipelineVal),
       l.stage || 'New',
       l.assignedAgent || 'Unassigned',
       String(l.score || 80),
@@ -739,8 +772,8 @@ export function exportLeadsToPDF(
       8: { cellWidth: 34 }
     },
     didParseCell: (data) => {
-      // Highlight overdue rows in SLA column
-      if (data.section === 'body' && data.column.index === 7) {
+      // Highlight overdue rows in SLA column (index 8)
+      if (data.section === 'body' && data.column.index === 8) {
         const text = String(data.cell.raw);
         if (text.includes('OVERDUE')) {
           data.cell.styles.textColor = [225, 29, 72]; // rose-600

@@ -62,6 +62,7 @@ interface SidebarProps {
   setIsSidebarOpen?: (b: boolean) => void;
   isOpenMobile?: boolean;
   onCloseMobile?: () => void;
+  onLogout?: () => void;
   counts?: {
     properties?: number;
     leads?: number;
@@ -91,11 +92,11 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
   };
 
   const counts = props.counts || {
-    properties: 6,
-    leads: 3,
-    visits: 3,
-    deals: 3,
-    tasks: 3
+    properties: 0,
+    leads: 0,
+    visits: 0,
+    deals: 0,
+    tasks: 0
   };
 
   const [propertiesExpanded, setPropertiesExpanded] = useState(true);
@@ -281,8 +282,11 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
         {/* Footer */}
         <div className="p-4 border-t border-slate-800 bg-slate-900/80">
           <button 
-            onClick={() => alert('Logged out successfully.')}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition"
+            onClick={() => {
+              onCloseMobile();
+              if (props.onLogout) props.onLogout();
+            }}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
             id="sidebar-logout-btn"
           >
             <LogOut className="w-4 h-4" />

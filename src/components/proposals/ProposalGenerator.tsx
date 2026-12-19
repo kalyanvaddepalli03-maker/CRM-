@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   FileText, 
   Sparkles, 
@@ -56,14 +56,32 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
   
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedDraft, setGeneratedDraft] = useState<any>(null);
+  const [statusNotice, setStatusNotice] = useState<{ type: 'success' | 'info'; text: string } | null>(null);
+  const [previewProposalNumber] = useState(
+    () => `PROP-${new Date().getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`
+  );
+
+  useEffect(() => {
+    if (preselectedProperty) {
+      setSelectedPropertyIds([preselectedProperty.id]);
+      if (preselectedProperty.price) {
+        setProposedPrice(preselectedProperty.price);
+      }
+    }
+  }, [preselectedProperty]);
+
+  const showNotice = (type: 'success' | 'info', text: string) => {
+    setStatusNotice({ type, text });
+    setTimeout(() => setStatusNotice(null), 4000);
+  };
 
   const togglePropertySelection = (propId: string) => {
     if (selectedPropertyIds.includes(propId)) {
-      if (selectedPropertyIds.length === 1) return; // Keep at least one
+      if (selectedPropertyIds.length === 1) return;
       setSelectedPropertyIds(selectedPropertyIds.filter(id => id !== propId));
     } else {
       if (selectedPropertyIds.length >= 3) {
-        alert('You can select up to 3 properties for a bundled proposal.');
+        showNotice('info', 'You can select up to 3 properties for a bundled proposal.');
         return;
       }
       setSelectedPropertyIds([...selectedPropertyIds, propId]);
@@ -74,28 +92,32 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
 
   const handleGenerateAIDraft = async () => {
     setIsGenerating(true);
-    const primaryProp = selectedPropsList[0] || properties[0];
-    const res = await generateAIProposal({
-      clientName,
-      propertyTitle: primaryProp ? primaryProp.title : 'Selected Property',
-      propertyType: primaryProp ? primaryProp.type : 'Commercial',
-      proposedPrice,
-      specialTerms
-    });
-    setGeneratedDraft(res);
-    setIsGenerating(false);
+    try {
+      const primaryProp = selectedPropsList[0] || properties[0];
+      const res = await generateAIProposal({
+        clientName: clientName || 'Valued Client',
+        propertyTitle: primaryProp ? primaryProp.title : 'Selected Property',
+        propertyType: primaryProp ? primaryProp.type : 'Commercial',
+        proposedPrice,
+        specialTerms
+      });
+      setGeneratedDraft(res);
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   const handleSaveProposal = () => {
     const primaryProp = selectedPropsList[0] || properties[0];
+    const validUntilDate = new Date(Date.now() + 86400000 * 30).toISOString().split('T')[0];
     const newPropDoc: Proposal = {
       id: `prop-doc-${Date.now()}`,
-      proposalNumber: `PROP-2026-${Math.floor(100 + Math.random() * 900)}`,
+      proposalNumber: previewProposalNumber,
       title: `Lease Proposal - ${primaryProp?.title || 'Commercial Space'}`,
-      clientName,
+      clientName: clientName || 'Client Entity',
       propertyTitle: primaryProp?.title || 'Commercial Property',
       propertyType: primaryProp?.type || 'Commercial',
-      askingPrice: primaryProp?.price || 150,
+      askingPrice: primaryProp?.price || 0,
       proposedPrice,
       leaseTermMonths: leaseTermYears * 12,
       leaseTermYears,
@@ -106,13 +128,13 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
       interestFreeSecurityDepositMonths,
       availability,
       specialTerms,
-      validUntil: '2026-08-30',
+      validUntil: validUntilDate,
       status: 'Sent',
       createdAt: new Date().toISOString().split('T')[0]
     };
 
     onAddProposal(newPropDoc);
-    alert('Branded proposal saved & ready for client delivery!');
+    showNotice('success', 'Branded proposal saved and ready for client delivery.');
   };
 
   const handlePrintPDF = () => {
@@ -120,12 +142,28 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
   };
 
   const handleSendWhatsApp = () => {
-    const text = encodeURIComponent(`Hello ${clientName}, here is your branded commercial lease proposal from ${companyName}. Review the term sheet and let us know if you have any questions.`);
-    window.open(`https://wa.me/?text=${text}`, '_blank');
+    const text = encodeURIComponent(`Hello ${clientName || 'there'}, here is your branded commercial lease proposal from ${companyName}. Review the term sheet and let us know if you have any questions.`);
+    const anchor = document.createElement('a');
+    anchor.href = `https://wa.me/?text=${text}`;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
   };
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
+      {statusNotice && (
+        <div className={`fixed top-5 right-5 z-50 px-4 py-3 rounded-2xl shadow-xl border text-xs font-bold flex items-center gap-2 ${
+          statusNotice.type === 'success'
+            ? 'bg-slate-900 text-white border-emerald-500/40'
+            : 'bg-slate-900 text-white border-blue-500/40'
+        }`}>
+          <CheckCircle2 className={`w-4 h-4 ${statusNotice.type === 'success' ? 'text-emerald-400' : 'text-blue-400'}`} />
+          <span>{statusNotice.text}</span>
+        </div>
+      )}
       
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm">
@@ -186,7 +224,7 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
                       <span className="font-mono text-[10px] text-slate-400 block">{p.code}</span>
                       {p.title}
                     </div>
-                    <span className="text-[11px] font-extrabold text-blue-700">${p.price}/sqft</span>
+                    <span className="text-[11px] font-extrabold text-blue-700">₹{p.price}/sqft</span>
                   </div>
                 );
               })}
@@ -209,7 +247,7 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
             
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="font-bold text-slate-600 block mb-0.5">Offered Rent Rate ($ or INR/sqft)</label>
+                <label className="font-bold text-slate-600 block mb-0.5">Offered Rent Rate (INR/sqft)</label>
                 <input 
                   type="number" 
                   value={proposedPrice} 
@@ -341,7 +379,7 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
           <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4">
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-xl bg-slate-900 text-white flex items-center justify-center font-black text-xl tracking-tighter">
-                APEX
+                VA
               </div>
               <div>
                 <h2 className="font-extrabold text-sm text-slate-900 tracking-tight">{companyName}</h2>
@@ -351,7 +389,7 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
 
             <div className="text-right">
               <span className="px-2.5 py-1 rounded bg-slate-100 text-slate-900 font-mono font-extrabold text-[10px]">
-                PROP-2026-8819
+                {previewProposalNumber}
               </span>
               <p className="text-[10px] text-slate-400 mt-1">Date: {new Date().toLocaleDateString()}</p>
             </div>
@@ -472,7 +510,7 @@ export const ProposalGenerator: React.FC<ProposalProps> = ({
             </div>
 
             <div className="text-right">
-              <span className="font-bold text-slate-900 block">Apex Realty Advisory Group</span>
+              <span className="font-bold text-slate-900 block">V ASSETRAA Advisory Group</span>
               <span className="text-[10px] text-slate-400">Authorized Signatory</span>
             </div>
           </div>

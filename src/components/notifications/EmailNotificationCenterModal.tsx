@@ -44,7 +44,7 @@ export const EmailNotificationCenterModal: React.FC<EmailNotificationCenterModal
   
   // Test Email State
   const [testType, setTestType] = useState<'new_lead' | 'site_visit_confirmed'>('new_lead');
-  const [testEmail, setTestEmail] = useState('sales-team@vassetraa.com');
+  const [testEmail, setTestEmail] = useState('sales-team@vassetraa.in');
   const [isSendingTest, setIsSendingTest] = useState(false);
   const [testStatusMessage, setTestStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -53,12 +53,20 @@ export const EmailNotificationCenterModal: React.FC<EmailNotificationCenterModal
   const [newEmailInput, setNewEmailInput] = useState('');
   const [resendingLogId, setResendingLogId] = useState<string | null>(null);
 
-  const loadLogs = async () => {
+  const formatLogTime = (raw: string) => {
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    return raw || '—';
+  };
+
+  const loadLogs = async (selectNewest = false) => {
     setLoading(true);
     try {
       const data = await fetchEmailAuditLogs();
       setLogs(data);
-      if (data.length > 0 && !selectedLogForPreview) {
+      if (data.length > 0 && (selectNewest || !selectedLogForPreview)) {
         setSelectedLogForPreview(data[0]);
       }
     } finally {
@@ -75,19 +83,20 @@ export const EmailNotificationCenterModal: React.FC<EmailNotificationCenterModal
 
   const handleSendTest = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!testEmail) return;
+    const cleanedEmail = testEmail.trim();
+    if (!cleanedEmail) return;
     setIsSendingTest(true);
     setTestStatusMessage(null);
     try {
-      const res = await testEmailNotificationService(testType, testEmail);
+      const res = await testEmailNotificationService(testType, cleanedEmail);
       if (res.success) {
-        setTestStatusMessage({ type: 'success', text: `Test alert successfully dispatched to ${testEmail}!` });
-        await loadLogs();
+        setTestStatusMessage({ type: 'success', text: `Test alert successfully processed for ${cleanedEmail}!` });
+        await loadLogs(true);
       } else {
         setTestStatusMessage({ type: 'error', text: res.error || 'Failed to dispatch test email' });
       }
     } catch (err: any) {
-      setTestStatusMessage({ type: 'error', text: err.message });
+      setTestStatusMessage({ type: 'error', text: err?.message || 'Unexpected error sending test email' });
     } finally {
       setIsSendingTest(false);
     }
@@ -95,11 +104,16 @@ export const EmailNotificationCenterModal: React.FC<EmailNotificationCenterModal
 
   const handleResend = async (logId: string) => {
     setResendingLogId(logId);
+    setTestStatusMessage(null);
     try {
       const res = await resendEmailNotification(logId);
       if (res.success) {
-        await loadLogs();
+        await loadLogs(true);
+      } else {
+        setTestStatusMessage({ type: 'error', text: res.error || 'Failed to resend email alert.' });
       }
+    } catch {
+      setTestStatusMessage({ type: 'error', text: 'Failed to resend email alert.' });
     } finally {
       setResendingLogId(null);
     }
@@ -111,11 +125,12 @@ export const EmailNotificationCenterModal: React.FC<EmailNotificationCenterModal
   };
 
   const handleAddRecipient = () => {
-    if (!newEmailInput || !newEmailInput.includes('@')) return;
-    if (rules.salesTeamEmails.includes(newEmailInput)) return;
+    const cleaned = newEmailInput.trim().toLowerCase();
+    if (!cleaned || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) return;
+    if (rules.salesTeamEmails.includes(cleaned)) return;
     const updated = {
       ...rules,
-      salesTeamEmails: [...rules.salesTeamEmails, newEmailInput.trim().toLowerCase()]
+      salesTeamEmails: [...rules.salesTeamEmails, cleaned]
     };
     handleSaveRules(updated);
     setNewEmailInput('');
@@ -155,7 +170,7 @@ export const EmailNotificationCenterModal: React.FC<EmailNotificationCenterModal
 
           <div className="flex items-center gap-2">
             <button
-              onClick={loadLogs}
+              onClick={() => loadLogs(false)}
               disabled={loading}
               className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
               title="Refresh Logs"
@@ -246,7 +261,7 @@ export const EmailNotificationCenterModal: React.FC<EmailNotificationCenterModal
                             </span>
 
                             <span className="text-[10px] text-slate-400 font-mono">
-                              {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              {formatLogTime(log.timestamp)}
                             </span>
                           </div>
 
@@ -299,6 +314,7 @@ export const EmailNotificationCenterModal: React.FC<EmailNotificationCenterModal
                     <div className="flex-1 bg-slate-100 p-3 overflow-hidden">
                       <iframe
                         title="Email HTML Live Preview"
+                        sandbox=""
                         srcDoc={selectedLogForPreview.htmlContent}
                         className="w-full h-full rounded-2xl border border-slate-300 shadow-inner bg-white"
                       />
@@ -372,7 +388,7 @@ export const EmailNotificationCenterModal: React.FC<EmailNotificationCenterModal
                     value={testEmail}
                     onChange={(e) => setTestEmail(e.target.value)}
                     required
-                    placeholder="e.g. sales-team@vassetraa.com or personal email"
+                    placeholder="e.g. sales-team@vassetraa.in or personal email"
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
                   />
                   <span className="text-[11px] text-slate-400 mt-1 block">
@@ -470,7 +486,7 @@ export const EmailNotificationCenterModal: React.FC<EmailNotificationCenterModal
                     type="email"
                     value={newEmailInput}
                     onChange={(e) => setNewEmailInput(e.target.value)}
-                    placeholder="Add team member email (e.g. broker@vassetraa.com)"
+                    placeholder="Add team member email (e.g. broker@vassetraa.in)"
                     className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
                   />
                   <button

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Calendar as CalendarIcon, Clock, MapPin, User, Plus } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Calendar as CalendarIcon, Clock, User, Plus, Trash2 } from 'lucide-react';
 
 interface CalendarEvent {
   id: string;
@@ -10,8 +10,19 @@ interface CalendarEvent {
   client: string;
 }
 
+const CALENDAR_STORAGE_KEY = 'vassetraa_erp_calendar_v1';
+
 export const ERPCalendar: React.FC = () => {
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [events, setEvents] = useState<CalendarEvent[]>(() => {
+    try {
+      const raw = localStorage.getItem(CALENDAR_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [showAdd, setShowAdd] = useState(false);
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
@@ -19,23 +30,36 @@ export const ERPCalendar: React.FC = () => {
   const [type, setType] = useState('Site Visit');
   const [client, setClient] = useState('');
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(CALENDAR_STORAGE_KEY, JSON.stringify(events));
+    } catch {
+      // ignore quota errors
+    }
+  }, [events]);
+
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title) return;
-    setEvents([
-      ...events,
+    const cleaned = title.trim();
+    if (!cleaned) return;
+    setEvents(prev => [
       {
         id: `ev-${Date.now()}`,
-        title,
+        title: cleaned,
         date,
         time,
         type,
-        client: client || 'General'
-      }
+        client: client.trim() || 'General'
+      },
+      ...prev
     ]);
     setShowAdd(false);
     setTitle('');
     setClient('');
+  };
+
+  const handleDelete = (id: string) => {
+    setEvents(prev => prev.filter(ev => ev.id !== id));
   };
 
   return (
@@ -47,7 +71,7 @@ export const ERPCalendar: React.FC = () => {
         </div>
         <button
           onClick={() => setShowAdd(true)}
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-md shadow-blue-600/20"
+          className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-md shadow-blue-600/20 cursor-pointer"
         >
           <Plus className="w-4 h-4" /> Add Event
         </button>
@@ -57,9 +81,18 @@ export const ERPCalendar: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {events.map(ev => (
             <div key={ev.id} className="p-5 bg-white rounded-2xl border border-slate-200 shadow-sm space-y-3">
-              <span className="px-2.5 py-1 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">
-                {ev.type} • {ev.date}
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="px-2.5 py-1 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">
+                  {ev.type} • {ev.date}
+                </span>
+                <button
+                  onClick={() => handleDelete(ev.id)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                  title="Remove event"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
               <h3 className="font-bold text-sm text-slate-900">{ev.title}</h3>
               <div className="text-xs text-slate-500 space-y-1">
                 <p className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-slate-400" /> {ev.time}</p>
@@ -80,7 +113,7 @@ export const ERPCalendar: React.FC = () => {
           <div className="pt-2">
             <button
               onClick={() => setShowAdd(true)}
-              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-2 shadow-lg shadow-blue-600/20 transition"
+              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-2 shadow-lg shadow-blue-600/20 transition cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Schedule First Event
             </button>
@@ -121,8 +154,8 @@ export const ERPCalendar: React.FC = () => {
                 <input type="text" value={client} onChange={e => setClient(e.target.value)} placeholder="e.g. Acme Corp" className="w-full p-2 border rounded-xl" />
               </div>
               <div className="flex gap-2 pt-2">
-                <button type="button" onClick={() => setShowAdd(false)} className="flex-1 py-2 border rounded-xl">Cancel</button>
-                <button type="submit" className="flex-1 py-2 bg-blue-600 text-white font-bold rounded-xl">Save Event</button>
+                <button type="button" onClick={() => setShowAdd(false)} className="flex-1 py-2 border rounded-xl cursor-pointer">Cancel</button>
+                <button type="submit" className="flex-1 py-2 bg-blue-600 text-white font-bold rounded-xl cursor-pointer">Save Event</button>
               </div>
             </form>
           </div>

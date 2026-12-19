@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   CalendarCheck, 
   Plus, 
@@ -24,6 +24,7 @@ import { sendSiteVisitConfirmedEmailAlert } from '../../services/notificationSer
 interface SiteVisitsProps {
   siteVisits: SiteVisit[];
   properties: BaseProperty[];
+  preselectedProperty?: BaseProperty | null;
   onAddVisit: (visit: SiteVisit) => void;
   onUpdateVisit?: (visit: SiteVisit) => void;
   onOpenEmailCenter?: () => void;
@@ -32,6 +33,7 @@ interface SiteVisitsProps {
 export const SiteVisitsManager: React.FC<SiteVisitsProps> = ({
   siteVisits,
   properties,
+  preselectedProperty,
   onAddVisit,
   onUpdateVisit,
   onOpenEmailCenter
@@ -46,44 +48,68 @@ export const SiteVisitsManager: React.FC<SiteVisitsProps> = ({
     propertyTitle: properties[0]?.title || '',
     clientName: '',
     clientPhone: '',
-    agentName: 'Sarah Jenkins',
+    agentName: '',
     date: new Date().toISOString().split('T')[0],
     time: '11:00 AM',
     reminderMinutesBefore: 60,
-    googleMapsUrl: 'https://maps.google.com/?q=San+Francisco+Financial+District',
+    googleMapsUrl: '',
     feedback: '',
     photos: [] as string[]
   });
 
+  useEffect(() => {
+    if (preselectedProperty) {
+      setForm(prev => ({
+        ...prev,
+        propertyId: preselectedProperty.id,
+        propertyTitle: preselectedProperty.title
+      }));
+      setShowModal(true);
+    }
+  }, [preselectedProperty]);
+
   const handleSchedule = (e: React.FormEvent) => {
     e.preventDefault();
     const selProp = properties.find(p => p.id === form.propertyId);
+    const resolvedTitle = (selProp ? selProp.title : form.propertyTitle).trim();
+    if (!resolvedTitle) return;
+
     const newVisit: SiteVisit = {
       id: `visit-${Date.now()}`,
-      propertyId: form.propertyId,
-      propertyTitle: selProp ? selProp.title : form.propertyTitle,
+      propertyId: selProp ? selProp.id : (form.propertyId || `custom-${Date.now()}`),
+      propertyTitle: resolvedTitle,
       clientName: form.clientName,
       clientPhone: form.clientPhone,
-      agentName: form.agentName,
+      agentName: form.agentName || 'Sales Team',
       date: form.date,
       time: form.time,
       status: 'Scheduled',
       googleMapsUrl: form.googleMapsUrl,
       reminderMinutesBefore: form.reminderMinutesBefore,
       feedback: form.feedback || 'Walkthrough scheduled with client.',
-      photos: form.photos.length > 0 ? form.photos : [
-        'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=600&q=80'
-      ]
+      photos: form.photos
     };
-    
+
     onAddVisit(newVisit);
     setShowModal(false);
+    setForm({
+      propertyId: properties[0]?.id || '',
+      propertyTitle: properties[0]?.title || '',
+      clientName: '',
+      clientPhone: '',
+      agentName: '',
+      date: new Date().toISOString().split('T')[0],
+      time: '11:00 AM',
+      reminderMinutesBefore: 60,
+      googleMapsUrl: '',
+      feedback: '',
+      photos: []
+    });
 
-    // Trigger automated email alert to sales team
     sendSiteVisitConfirmedEmailAlert(newVisit, selProp).then(res => {
       if (res.success) {
         setEmailAlertToast({
-          message: `Site visit confirmation alert dispatched to Sales Team & ${newVisit.agentName}`,
+          message: `Site visit confirmation alert logged for Sales Team & ${newVisit.agentName}`,
           visitTitle: newVisit.propertyTitle
         });
         setTimeout(() => setEmailAlertToast(null), 5000);
@@ -98,7 +124,7 @@ export const SiteVisitsManager: React.FC<SiteVisitsProps> = ({
       const res = await sendSiteVisitConfirmedEmailAlert(visit, selProp);
       if (res.success) {
         setEmailAlertToast({
-          message: `Walkthrough confirmation alert emailed to Sales Team for ${visit.clientName}`,
+          message: `Walkthrough confirmation alert logged for Sales Team (${visit.clientName})`,
           visitTitle: visit.propertyTitle
         });
         setTimeout(() => setEmailAlertToast(null), 5000);
@@ -108,17 +134,26 @@ export const SiteVisitsManager: React.FC<SiteVisitsProps> = ({
     }
   };
 
-  const handleConfirmVisitStatus = (visit: SiteVisit) => {
-    const updated: SiteVisit = { ...visit, status: 'Confirmed' as any };
-    if (onUpdateVisit) {
-      onUpdateVisit(updated);
-    }
-    handleManualSendAlert(updated);
-  };
-
   const handleOpenGoogleMaps = (url?: string, title?: string) => {
-    const mapUrl = url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(title || 'Real Estate Property')}`;
-    window.open(mapUrl, '_blank');
+    const fallbackUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(title || 'Real Estate Property')}`;
+    let safeHref = fallbackUrl;
+    if (url) {
+      try {
+        const parsed = new URL(url);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          safeHref = parsed.toString();
+        }
+      } catch {
+        safeHref = fallbackUrl;
+      }
+    }
+    const anchor = document.createElement('a');
+    anchor.href = safeHref;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
   };
 
   return (
@@ -349,16 +384,30 @@ export const SiteVisitsManager: React.FC<SiteVisitsProps> = ({
 
             <form onSubmit={handleSchedule} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Select Property Asset *</label>
-                <select
-                  value={form.propertyId}
-                  onChange={(e) => setForm({ ...form, propertyId: e.target.value })}
-                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
-                >
-                  {properties.map(p => (
-                    <option key={p.id} value={p.id}>{p.code} - {p.title} ({p.city})</option>
-                  ))}
-                </select>
+                <label className="font-bold text-slate-700 block mb-1">Property Asset *</label>
+                {properties.length > 0 ? (
+                  <select
+                    value={form.propertyId}
+                    onChange={(e) => {
+                      const picked = properties.find(p => p.id === e.target.value);
+                      setForm({ ...form, propertyId: e.target.value, propertyTitle: picked?.title || '' });
+                    }}
+                    className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+                  >
+                    {properties.map(p => (
+                      <option key={p.id} value={p.id}>{p.code} - {p.title} ({p.city})</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    required
+                    value={form.propertyTitle}
+                    onChange={(e) => setForm({ ...form, propertyTitle: e.target.value })}
+                    className="w-full p-2.5 rounded-xl border border-slate-200"
+                    placeholder="Enter property title or address"
+                  />
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

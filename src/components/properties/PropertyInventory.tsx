@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { 
   Building2, 
   Search, 
@@ -27,11 +27,18 @@ import {
   Trash2,
   AlertTriangle,
   FileCheck,
-  ChevronDown
+  ChevronDown,
+  Upload,
+  Sparkles,
+  Loader2,
+  X
 } from 'lucide-react';
 import { BaseProperty, PropertyType, PropertyPurpose, PropertyStatus } from '../../types';
 import { PropertyComparisonModal } from './PropertyComparisonModal';
+import { BulkPropertyImportModal } from './BulkPropertyImportModal';
+import { BulkImportPreviewModal } from './BulkImportPreviewModal';
 import { exportPropertiesToCSV, exportPropertiesToPDF } from '../../utils/exportUtils';
+import { parseExcelFile, processRowsIntoOptions, convertOptionsToBaseProperties, ParsedSheetOption } from '../../utils/sheetParser';
 
 interface PropertyInventoryProps {
   properties: BaseProperty[];
@@ -41,6 +48,7 @@ interface PropertyInventoryProps {
   onOpenAddModal: () => void;
   onEditProperty?: (property: BaseProperty) => void;
   onDeleteProperty?: (propertyId: string) => void;
+  onBulkImportProperties?: (newProperties: BaseProperty[]) => void;
   currency: string;
 }
 
@@ -52,10 +60,23 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
   onOpenAddModal,
   onEditProperty,
   onDeleteProperty,
+  onBulkImportProperties,
   currency
 }) => {
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [propertyToDelete, setPropertyToDelete] = useState<BaseProperty | null>(null);
+  const [isBulkImportModalOpen, setIsBulkImportModalOpen] = useState(false);
+  const [importModalInitialTab, setImportModalInitialTab] = useState<'upload' | 'paste' | 'google-sheets'>('upload');
+  const [bulkImportSuccessMsg, setBulkImportSuccessMsg] = useState<string | null>(null);
+  const [inventoryErrorMsg, setInventoryErrorMsg] = useState<string | null>(null);
+  const showInventoryError = (msg: string) => {
+    setInventoryErrorMsg(msg);
+    setTimeout(() => setInventoryErrorMsg(prev => (prev === msg ? null : prev)), 5000);
+  };
+  const [isBulkImportPreviewOpen, setIsBulkImportPreviewOpen] = useState(false);
+  const [directParsedOptions, setDirectParsedOptions] = useState<ParsedSheetOption[]>([]);
+  const [isParsingFile, setIsParsingFile] = useState(false);
+  const directFileInputRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [purposeFilter, setPurposeFilter] = useState<PropertyPurpose | 'All'>('All');
   const [statusFilter, setStatusFilter] = useState<PropertyStatus | 'All'>('All');
@@ -224,7 +245,7 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
       setSelectedPropIdsForCompare(selectedPropIdsForCompare.filter(id => id !== propId));
     } else {
       if (selectedPropIdsForCompare.length >= 5) {
-        alert('You can select a maximum of 5 properties for comparison.');
+        showInventoryError('You can select a maximum of 5 properties for comparison.');
         return;
       }
       setSelectedPropIdsForCompare([...selectedPropIdsForCompare, propId]);
@@ -232,6 +253,55 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
   };
 
   const selectedPropertiesForCompare = properties.filter(p => selectedPropIdsForCompare.includes(p.id));
+
+  // Direct Bulk Import File Handler
+  const handleDirectFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsParsingFile(true);
+    try {
+      let rawGrid: string[][] = [];
+      const fileName = file.name.toLowerCase();
+
+      if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
+        const buffer = await file.arrayBuffer();
+        rawGrid = parseExcelFile(buffer);
+      } else {
+        const text = await file.text();
+        const delimiter = fileName.endsWith('.tsv') ? '\t' : (text.includes('\t') ? '\t' : ',');
+        rawGrid = text.split(/\r?\n/).map(line => line.split(delimiter));
+      }
+
+      const options = processRowsIntoOptions(rawGrid);
+      if (options.length === 0) {
+        showInventoryError('No property options could be extracted from the selected file. Please verify the header format.');
+        setIsParsingFile(false);
+        if (directFileInputRef.current) directFileInputRef.current.value = '';
+        return;
+      }
+
+      setDirectParsedOptions(options);
+      setIsBulkImportPreviewOpen(true);
+    } catch (err: any) {
+      console.error('Failed to parse spreadsheet file:', err);
+      showInventoryError(`Error reading file: ${err?.message || 'Invalid or corrupted file.'}`);
+    } finally {
+      setIsParsingFile(false);
+      if (directFileInputRef.current) directFileInputRef.current.value = '';
+    }
+  };
+
+  const handleConfirmDirectImport = () => {
+    const newProps = convertOptionsToBaseProperties(directParsedOptions, 'User');
+    if (onBulkImportProperties && newProps.length > 0) {
+      onBulkImportProperties(newProps);
+      setBulkImportSuccessMsg(`Successfully imported ${newProps.length} properties from spreadsheet to inventory.`);
+      setTimeout(() => setBulkImportSuccessMsg(null), 6000);
+    }
+    setIsBulkImportPreviewOpen(false);
+    setDirectParsedOptions([]);
+  };
 
   const handleExportCSV = (scope: 'filtered' | 'all') => {
     const list = scope === 'filtered' ? filteredProperties : properties;
@@ -289,6 +359,42 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
         </div>
       )}
 
+      {/* Bulk Import Notification Banner */}
+      {bulkImportSuccessMsg && (
+        <div className="p-4 rounded-2xl bg-emerald-950/90 text-white border border-emerald-500/40 shadow-xl flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-4 duration-300">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-xs font-extrabold text-emerald-300 uppercase tracking-wider">
+                Bulk Import Completed
+              </div>
+              <div className="text-xs text-slate-200">{bulkImportSuccessMsg}</div>
+            </div>
+          </div>
+          <button 
+            onClick={() => setBulkImportSuccessMsg(null)}
+            className="p-1 text-slate-400 hover:text-white transition"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Inline Error Banner */}
+      {inventoryErrorMsg && (
+        <div className="p-4 rounded-2xl bg-rose-950/90 text-white border border-rose-500/40 shadow-xl flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-4 duration-300">
+          <div className="text-xs font-semibold text-rose-100">{inventoryErrorMsg}</div>
+          <button
+            onClick={() => setInventoryErrorMsg(null)}
+            className="p-1 text-rose-300 hover:text-white transition"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
         <div>
@@ -314,6 +420,49 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
               Compare Matrix ({selectedPropIdsForCompare.length}/5)
             </button>
           )}
+
+          {/* Hidden File Input for Direct Bulk Import */}
+          <input
+            ref={directFileInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv,.tsv"
+            className="hidden"
+            onChange={handleDirectFileImport}
+          />
+
+          {/* Bulk Import Button (Direct File Upload -> Parser -> BulkImportPreviewModal) */}
+          <button
+            onClick={() => directFileInputRef.current?.click()}
+            disabled={isParsingFile}
+            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-xs flex items-center gap-2 transition shadow-md shadow-indigo-600/20 active:scale-95 border border-indigo-500 disabled:opacity-50"
+            id="inventory-direct-bulk-import-btn"
+            title="Upload Excel (.xlsx, .xls) or CSV file to parse options and launch Bulk Import Preview"
+          >
+            {isParsingFile ? (
+              <>
+                <Loader2 className="w-4 h-4 text-white animate-spin" />
+                <span>Parsing Sheet...</span>
+              </>
+            ) : (
+              <>
+                <Upload className="w-4 h-4 text-indigo-200" />
+                <span>Bulk Import</span>
+                <span className="bg-indigo-800/90 text-indigo-200 text-[10px] font-extrabold px-1.5 py-0.5 rounded uppercase">File</span>
+              </>
+            )}
+          </button>
+
+          {/* Bulk Import from Excel / Google Sheets Wizard Button */}
+          <button
+            onClick={() => setIsBulkImportModalOpen(true)}
+            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-2 transition shadow-md shadow-emerald-600/20 active:scale-95 border border-emerald-500"
+            id="inventory-bulk-import-btn"
+            title="Import options directly from Excel or Google Sheets — each option is created as a new listing"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-emerald-200" />
+            <span>Import Wizard</span>
+            <span className="bg-emerald-800/80 text-emerald-200 text-[10px] font-extrabold px-1.5 py-0.5 rounded uppercase">Paste/URL</span>
+          </button>
 
           {/* Export Dropdown Menu */}
           <div className="relative">
@@ -386,6 +535,20 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
               </div>
             )}
           </div>
+
+          {/* User Requested: Upload Google Sheet / Excel Inventory Button */}
+          <button
+            onClick={() => {
+              setImportModalInitialTab('upload');
+              setIsBulkImportModalOpen(true);
+            }}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-2 shadow-md shadow-emerald-600/20 transition active:scale-95 border border-emerald-500"
+            id="inventory-upload-sheet-btn"
+            title="Upload Google Sheet or Excel inventory file (.xlsx, .csv) with automatic category routing"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-emerald-100" />
+            <span>Upload Google Sheet / Excel</span>
+          </button>
 
           <button
             onClick={onOpenAddModal}
@@ -927,10 +1090,22 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
               ? 'Try resetting your search query or setting type and status filters to "All".'
               : 'Get started by adding your first commercial, warehouse, retail, or land property using the ERP Property Wizard.'}
           </p>
-          <div className="pt-2">
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            <button
+              onClick={() => {
+                setImportModalInitialTab('upload');
+                setIsBulkImportModalOpen(true);
+              }}
+              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-flex items-center gap-2 shadow-lg shadow-emerald-600/20 transition active:scale-95 border border-emerald-500"
+              id="empty-upload-sheet-btn"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-100" />
+              Upload Google Sheet / Excel Inventory
+            </button>
             <button
               onClick={onOpenAddModal}
               className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-2 shadow-lg shadow-blue-600/20 transition active:scale-95"
+              id="empty-add-property-btn"
             >
               <Plus className="w-4 h-4" /> Add First Property Listing
             </button>
@@ -1207,6 +1382,34 @@ export const PropertyInventory: React.FC<PropertyInventoryProps> = ({
         onClose={() => setIsCompareModalOpen(false)}
         selectedProperties={selectedPropertiesForCompare}
         currency={currency}
+      />
+
+      {/* Direct Bulk Import Preview Modal */}
+      <BulkImportPreviewModal
+        isOpen={isBulkImportPreviewOpen}
+        onClose={() => {
+          setIsBulkImportPreviewOpen(false);
+          setDirectParsedOptions([]);
+        }}
+        onConfirmImport={handleConfirmDirectImport}
+        parsedOptions={directParsedOptions}
+        currency={currency}
+        sourceType="upload"
+      />
+
+      {/* Bulk Property Import Modal */}
+      <BulkPropertyImportModal
+        isOpen={isBulkImportModalOpen}
+        onClose={() => setIsBulkImportModalOpen(false)}
+        currency={currency}
+        initialTab={importModalInitialTab}
+        onImportProperties={(newProps) => {
+          if (onBulkImportProperties) {
+            onBulkImportProperties(newProps);
+          }
+          setBulkImportSuccessMsg(`Successfully imported ${newProps.length} properties to master inventory.`);
+          setTimeout(() => setBulkImportSuccessMsg(null), 6000);
+        }}
       />
 
       {/* Delete Confirmation Modal */}

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Plus, 
   Sparkles, 
@@ -28,21 +28,30 @@ import {
   ArrowUpRight,
   RefreshCw,
   Download,
+  Upload,
   FileSpreadsheet,
-  ChevronDown
+  ChevronDown,
+  ExternalLink
 } from 'lucide-react';
-import { Lead, BaseProperty, CRMActivity } from '../../types';
+import { Lead, Client, BaseProperty, CRMActivity } from '../../types';
 import { runAIMatchmaker } from '../../services/aiService';
 import { exportLeadsToCSV, exportLeadsToPDF } from '../../utils/exportUtils';
 import { sendNewLeadEmailAlert } from '../../services/notificationService';
+import { resolveLeadPipelineValue, calculatePipelineValue, formatINR, formatINRCompact } from '../../utils/propertyFinancials';
+import { ImportDirectoryModal } from '../clients/ImportDirectoryModal';
+import { fetchInboundMagicBricksGmails } from '../../utils/magicBricksParser';
+import { convertRecordToLead, convertRecordToClient } from '../../utils/clientDirectoryParser';
 
 interface LeadsPipelineProps {
   leads: Lead[];
   properties: BaseProperty[];
+  clients?: Client[];
   onAddLead: (lead: Lead) => void;
+  onBulkImportLeads?: (leads: Lead[], clients?: Client[]) => void;
   onUpdateLead?: (lead: Lead) => void;
   currency: string;
   onOpenEmailCenter?: () => void;
+  userEmail?: string;
 }
 
 export interface FollowUpInfo {
@@ -60,10 +69,13 @@ export interface FollowUpInfo {
 export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
   leads,
   properties,
+  clients = [],
   onAddLead,
+  onBulkImportLeads,
   onUpdateLead,
   currency,
-  onOpenEmailCenter
+  onOpenEmailCenter,
+  userEmail
 }) => {
   // Navigation & View State
   const [viewMode, setViewMode] = useState<'kanban' | 'table'>('kanban');
@@ -77,11 +89,50 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
   const [selectedLeadForDetail, setSelectedLeadForDetail] = useState<Lead | null>(null);
   const [quickFollowUpLead, setQuickFollowUpLead] = useState<Lead | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [initialImportTab, setInitialImportTab] = useState<'upload' | 'textIntake' | 'magicbricks'>('upload');
   const [showAutoNotificationToast, setShowAutoNotificationToast] = useState(false);
   const [autoNotificationSummary, setAutoNotificationSummary] = useState<{ count: number; agents: string[]; time: string } | null>(null);
   const [showExportDropdown, setShowExportDropdown] = useState(false);
   const [exportNotification, setExportNotification] = useState<{ message: string; format: 'CSV' | 'PDF' } | null>(null);
   const [emailAlertToast, setEmailAlertToast] = useState<{ clientName: string; agent: string; message: string } | null>(null);
+  const [isSyncingMagicBricks, setIsSyncingMagicBricks] = useState(false);
+
+  const handleCommitImport = (newClients: Client[], newLeads: Lead[]) => {
+    if (onBulkImportLeads) {
+      onBulkImportLeads(newLeads, newClients);
+    } else {
+      newLeads.forEach(l => onAddLead(l));
+    }
+    setExportNotification({
+      message: `Successfully imported and normalized ${newLeads.length} leads with strict 16-field CRM attributes.`,
+      format: 'CSV'
+    });
+    setTimeout(() => setExportNotification(null), 5000);
+  };
+
+  // Direct 1-Click Sync for Inbound MagicBricks Gmails
+  const handleQuickSyncMagicBricks = async () => {
+    setIsSyncingMagicBricks(true);
+    try {
+      const result = await fetchInboundMagicBricksGmails(userEmail || 'sales-team@vassetraa.in', clients, properties);
+      if (result.records.length > 0) {
+        const newLeads = result.records.map(r => convertRecordToLead(r));
+        const newClients = result.records.map(r => convertRecordToClient(r));
+        handleCommitImport(newClients, newLeads);
+        setEmailAlertToast({
+          clientName: `${result.records.length} MagicBricks Buyers`,
+          agent: 'MagicBricks Inbound Connector',
+          message: `Synced ${result.records.length} live buyer responses from alerts@magicbricks.com into 16-field CRM.`
+        });
+        setTimeout(() => setEmailAlertToast(null), 5000);
+      }
+    } catch (err: any) {
+      console.error('Failed to sync MagicBricks leads', err);
+    } finally {
+      setIsSyncingMagicBricks(false);
+    }
+  };
 
   // AI Matchmaker State
   const [aiMatchResult, setAiMatchResult] = useState<any>(null);
@@ -95,23 +146,57 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
   // Activity Log State for Drawer
   const [activityNote, setActivityNote] = useState('');
   const [activityType, setActivityType] = useState<'Call' | 'Email' | 'WhatsApp' | 'Task'>('Call');
-  const [leadActivities, setLeadActivities] = useState<Record<string, CRMActivity[]>>({});
+  const [leadActivities, setLeadActivities] = useState<Record<string, CRMActivity[]>>(() => {
+    try {
+      const saved = localStorage.getItem('vassetraa_erp_lead_activities_v1');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
 
-  // New Lead Form State
+  useEffect(() => {
+    try {
+      localStorage.setItem('vassetraa_erp_lead_activities_v1', JSON.stringify(leadActivities));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [leadActivities]);
+
+  const formatActivityTime = (value?: string) => {
+    if (!value) return '';
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return value;
+    return d.toLocaleString();
+  };
+
+  // New Lead Form State (16-Field Unified CRM Schema)
   const [newLeadForm, setNewLeadForm] = useState({
+    briefDesc: '',
     clientName: '',
     email: '',
     phone: '',
+    whatsApp: '',
+    locality: '',
+    requirementBrief: '',
+    saleOrLease: 'Lease' as 'SALE' | 'Lease',
+    contactedBy: 'Sales Desk',
+    leadDate: new Date().toISOString().split('T')[0],
     company: '',
     source: 'Website' as any,
     interestedType: 'Commercial' as any,
     requirement: '',
-    budget: 35000000,
-    areaRequiredSqFt: 15000,
-    preferredLocation: 'Hyderabad, Telangana',
+    ratePerSqFt: '' as any,
+    areaRequiredSqFt: '' as any,
+    budget: '' as any,
+    preferredLocation: '',
     assignedAgent: 'Sarah Jenkins',
-    priority: 'High' as 'High' | 'Medium' | 'Low',
+    priority: 'Medium' as 'High' | 'Medium' | 'Low',
+    leadStatus: 'New' as any,
     followUpDate: new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0],
+    followUp1: new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0],
+    followUp2: '',
+    followUp3: '',
     notes: ''
   });
 
@@ -265,12 +350,31 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
     return `₹${num.toLocaleString('en-IN')}`;
   };
 
+  const totalPipelineValue = useMemo(() => {
+    return leads.reduce((acc, l) => {
+      const res = resolveLeadPipelineValue(l);
+      return acc + res.totalValue;
+    }, 0);
+  }, [leads]);
+
+  const totalOfferedSqFt = useMemo(() => {
+    return leads.reduce((acc, l) => {
+      const res = resolveLeadPipelineValue(l);
+      return acc + res.offeredSqFt;
+    }, 0);
+  }, [leads]);
+
+  const totalPipelineFormatted = useMemo(() => {
+    return formatINRCompact(totalPipelineValue);
+  }, [totalPipelineValue]);
+
   const symbol = currency === 'INR' ? '₹' : currency === 'EUR' ? '€' : '$';
 
   // Trigger Automated Follow-up Reminders to Agents
   const handleDispatchAutoReminders = () => {
     const affectedAgents = Array.from(new Set(slaMetrics.overdueLeadsList.map(l => l.assignedAgent || 'Unassigned')));
-    const nowTime = new Date().toLocaleString();
+    const nowIso = new Date().toISOString();
+    const nowTime = new Date(nowIso).toLocaleString();
 
     // Append automated notification event to activities of each overdue lead
     const updatedActivities = { ...leadActivities };
@@ -281,8 +385,8 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
         title: '🤖 Automated 48h Follow-up Notification Sent',
         details: `Automated SLA reminder ping dispatched to assigned agent ${lead.assignedAgent || 'Sarah Jenkins'} due to >48 hours without recorded contact.`,
         description: `Automated SLA reminder ping dispatched to assigned agent ${lead.assignedAgent || 'Sarah Jenkins'} due to >48 hours without recorded contact.`,
-        timestamp: nowTime,
-        date: nowTime,
+        timestamp: nowIso,
+        date: nowIso,
         user: 'System Automation Bot',
         executive: lead.assignedAgent || 'Sarah Jenkins'
       };
@@ -304,7 +408,6 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
     if (!quickFollowUpLead) return;
 
     const nowIso = new Date().toISOString();
-    const nowLocal = new Date().toLocaleString();
 
     const newAct: CRMActivity = {
       id: `act-${Date.now()}`,
@@ -312,8 +415,8 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
       title: `${quickActionType} Completed (SLA Reset)`,
       details: quickActionNote,
       description: quickActionNote,
-      timestamp: nowLocal,
-      date: nowLocal,
+      timestamp: nowIso,
+      date: nowIso,
       user: quickFollowUpLead.assignedAgent || 'Sarah Jenkins',
       executive: quickFollowUpLead.assignedAgent || 'Sarah Jenkins'
     };
@@ -345,16 +448,52 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
     setQuickFollowUpLead(null);
   };
 
-  // Create Lead
+  // Create Lead (16-Field Unified CRM Schema)
   const handleCreateLead = (e: React.FormEvent) => {
     e.preventDefault();
+    const rate = Number(newLeadForm.ratePerSqFt) || 0;
+    const area = Number(newLeadForm.areaRequiredSqFt) || 0;
+    const computedVal = calculatePipelineValue(rate, area);
+    const finalVal = computedVal > 0 ? computedVal : (Number(newLeadForm.budget) || 0);
+
     const created: Lead = {
       id: `lead-${Date.now()}`,
-      ...newLeadForm,
-      stage: 'New',
+      clientName: newLeadForm.clientName,
+      company: newLeadForm.company,
+      email: newLeadForm.email,
+      phone: newLeadForm.phone,
+      source: newLeadForm.source || 'Direct Agent',
+      interestedType: newLeadForm.interestedType || 'Commercial',
+      requirement: newLeadForm.requirementBrief || newLeadForm.requirement || `${newLeadForm.interestedType} Space`,
+      ratePerSqFt: rate,
+      pricePerSqFt: rate,
+      areaRequiredSqFt: area,
+      offeredSqFt: area,
+      budget: finalVal,
+      pipelineValue: finalVal,
+      preferredLocation: newLeadForm.locality || newLeadForm.preferredLocation || 'Hyderabad',
+      assignedAgent: newLeadForm.assignedAgent || newLeadForm.contactedBy || 'Sarah Jenkins',
+      priority: newLeadForm.priority || 'Medium',
+      stage: newLeadForm.leadStatus || 'New',
       score: 88,
       lastContactedAt: new Date().toISOString(),
-      createdAt: new Date().toISOString().split('T')[0]
+      createdAt: newLeadForm.leadDate || new Date().toISOString().split('T')[0],
+      followUpDate: newLeadForm.followUp1 || newLeadForm.followUpDate,
+      
+      // 16-Field Unified CRM Schema
+      briefDesc: newLeadForm.briefDesc || `${newLeadForm.clientName} - ${newLeadForm.locality || newLeadForm.preferredLocation || 'Commercial Space'}`,
+      whatsApp: newLeadForm.whatsApp || newLeadForm.phone,
+      locality: newLeadForm.locality || newLeadForm.preferredLocation || 'Hyderabad',
+      requirementBrief: newLeadForm.requirementBrief || newLeadForm.requirement || `${newLeadForm.interestedType} Requirement`,
+      saleOrLease: newLeadForm.saleOrLease,
+      contactedBy: newLeadForm.contactedBy || newLeadForm.assignedAgent || 'Sales Desk',
+      leadDate: newLeadForm.leadDate || new Date().toISOString().split('T')[0],
+      leadStatus: newLeadForm.leadStatus || 'New',
+      followUp1: newLeadForm.followUp1,
+      followUp2: newLeadForm.followUp2,
+      followUp3: newLeadForm.followUp3,
+      lastUpdate: new Date().toISOString().split('T')[0],
+      notes: newLeadForm.notes || `Created on ${new Date().toISOString().split('T')[0]}`
     };
     onAddLead(created);
     setShowAddModal(false);
@@ -372,19 +511,31 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
     });
 
     setNewLeadForm({
+      briefDesc: '',
       clientName: '',
       email: '',
       phone: '',
+      whatsApp: '',
+      locality: '',
+      requirementBrief: '',
+      saleOrLease: 'Lease',
+      contactedBy: 'Sales Desk',
+      leadDate: new Date().toISOString().split('T')[0],
       company: '',
-      source: 'Website',
+      source: 'Direct Agent',
       interestedType: 'Commercial',
       requirement: '',
-      budget: 35000000,
-      areaRequiredSqFt: 15000,
-      preferredLocation: 'Hyderabad, Telangana',
+      ratePerSqFt: '' as any,
+      areaRequiredSqFt: '' as any,
+      budget: '' as any,
+      preferredLocation: '',
       assignedAgent: 'Sarah Jenkins',
-      priority: 'High',
+      priority: 'Medium',
+      leadStatus: 'New',
       followUpDate: new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0],
+      followUp1: new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0],
+      followUp2: '',
+      followUp3: '',
       notes: ''
     });
   };
@@ -395,7 +546,6 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
     if (!selectedLeadForDetail || !activityNote.trim()) return;
 
     const nowIso = new Date().toISOString();
-    const nowLocal = new Date().toLocaleString();
 
     const newAct: CRMActivity = {
       id: `act-${Date.now()}`,
@@ -403,8 +553,8 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
       title: `${activityType} Logged`,
       details: activityNote,
       description: activityNote,
-      timestamp: nowLocal,
-      date: nowLocal,
+      timestamp: nowIso,
+      date: nowIso,
       user: selectedLeadForDetail.assignedAgent || 'Sarah Jenkins',
       executive: selectedLeadForDetail.assignedAgent || 'Sarah Jenkins'
     };
@@ -568,6 +718,35 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
             </button>
           </div>
 
+          {/* Import Directory Button */}
+          <button
+            onClick={() => {
+              setInitialImportTab('upload');
+              setShowImportModal(true);
+            }}
+            className="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold flex items-center gap-2 transition border border-blue-200 shadow-sm active:scale-95 cursor-pointer"
+            id="import-leads-directory-btn"
+            title="Import lead directory from Google Sheet, Excel (.xlsx), CSV (.csv), PDF, or chat into the 16-field CRM schema"
+          >
+            <Upload className="w-4 h-4 text-blue-600" />
+            <span>Import Directory</span>
+          </button>
+
+          {/* MagicBricks & Inbound Gmail Leads Sync Button */}
+          <button
+            onClick={() => {
+              setInitialImportTab('magicbricks');
+              setShowImportModal(true);
+            }}
+            className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-2 transition border border-rose-200 shadow-sm active:scale-95 cursor-pointer"
+            id="magicbricks-leads-sync-btn"
+            title="Sync live buyer responses & inbound Gmail alerts from MagicBricks"
+          >
+            <Sparkles className="w-4 h-4 text-rose-600" />
+            <span>MagicBricks Leads</span>
+            <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+          </button>
+
           {/* Export Dropdown Menu */}
           <div className="relative">
             <button
@@ -665,6 +844,61 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
       </div>
 
       {/* ========================================================================= */}
+      {/* MAGICBRICKS INBOUND RESPONSES & GMAIL CONNECTOR HUB */}
+      {/* ========================================================================= */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-rose-950 via-slate-900 to-rose-950 text-white border border-rose-800/60 shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center shrink-0 shadow-inner">
+            <Sparkles className="w-5 h-5 text-rose-400 animate-pulse" />
+          </div>
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                MagicBricks Inbound Responses &amp; Gmail Live Sync
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold border border-emerald-500/30 flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+                alerts@magicbricks.com
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-mono">
+                {userEmail || 'sales-team@vassetraa.in'}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-300 max-w-2xl leading-relaxed">
+              Capture live buyer/tenant responses from your MagicBricks commercial &amp; retail property listings. Alerts delivered to your Gmail are parsed into the unified 16-field CRM format.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
+          <button
+            type="button"
+            onClick={handleQuickSyncMagicBricks}
+            disabled={isSyncingMagicBricks}
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-extrabold text-xs flex items-center gap-2 shadow-md shadow-rose-600/30 transition active:scale-95 disabled:opacity-50 cursor-pointer"
+            id="leads-quick-magicbricks-sync-btn"
+            title="Pulls and parses latest buyer leads from alerts@magicbricks.com into 16 fields"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncingMagicBricks ? 'animate-spin' : ''}`} />
+            <span>{isSyncingMagicBricks ? 'Syncing MagicBricks...' : '1-Click Gmail Sync'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setInitialImportTab('magicbricks');
+              setShowImportModal(true);
+            }}
+            className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center gap-1.5 border border-white/15 transition cursor-pointer"
+            title="Open MagicBricks Leads Intake (Gmail, Raw Text, Webhook, Spreadsheet)"
+          >
+            <span>MagicBricks Hub</span>
+            <ExternalLink className="w-3.5 h-3.5 text-slate-300" />
+          </button>
+        </div>
+      </div>
+
+      {/* ========================================================================= */}
       {/* AUTOMATED FOLLOW-UP NOTIFICATION SYSTEM ALERT HUB & FILTERS */}
       {/* ========================================================================= */}
       <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white shadow-lg border border-slate-800 space-y-4">
@@ -731,9 +965,12 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
                 : 'bg-white/5 border-white/5 hover:bg-white/10'
             }`}
           >
-            <span className="text-[10px] text-slate-400 block font-semibold">Total Pipeline</span>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] text-slate-400 block font-semibold">Total Pipeline</span>
+              <span className="text-[10px] text-blue-300 font-bold font-mono">{totalPipelineFormatted}</span>
+            </div>
             <div className="text-lg font-black text-white mt-0.5">{leads.length} Leads</div>
-            <span className="text-[10px] text-slate-400">All stages included</span>
+            <span className="text-[10px] text-slate-400">{totalOfferedSqFt.toLocaleString()} sq.ft. total area</span>
           </button>
 
           <button
@@ -832,6 +1069,8 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
           {stages.map((stage) => {
             const stageLeads = filteredLeads.filter((l) => l.stage === stage);
             const stageOverdueCount = stageLeads.filter(l => getFollowUpStatus(l).status === 'overdue').length;
+            const stageTotalVal = stageLeads.reduce((sum, l) => sum + resolveLeadPipelineValue(l).totalValue, 0);
+            const stageSqFt = stageLeads.reduce((sum, l) => sum + resolveLeadPipelineValue(l).offeredSqFt, 0);
 
             return (
               <div
@@ -839,25 +1078,31 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
                 className="w-84 shrink-0 bg-slate-100/90 p-3 rounded-2xl border border-slate-200 flex flex-col max-h-[78vh]"
               >
                 {/* Column Header */}
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3 px-1">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-2.5 h-2.5 rounded-full ${
-                      stage === 'Closed Won' ? 'bg-emerald-500' :
-                      stage === 'Closed Lost' ? 'bg-rose-500' :
-                      stage === 'Negotiation' ? 'bg-purple-500' :
-                      stage === 'Site Visit' ? 'bg-amber-500' : 'bg-blue-500'
-                    }`} />
-                    <h3 className="font-bold text-xs text-slate-800">{stage}</h3>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {stageOverdueCount > 0 && (
-                      <span className="text-[10px] font-black bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded-md border border-rose-200 flex items-center gap-0.5" title="Overdue leads in this stage">
-                        <AlertTriangle className="w-2.5 h-2.5" /> {stageOverdueCount}
+                <div className="pb-2.5 border-b border-slate-200 mb-3 px-1 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className={`w-2.5 h-2.5 rounded-full ${
+                        stage === 'Closed Won' ? 'bg-emerald-500' :
+                        stage === 'Closed Lost' ? 'bg-rose-500' :
+                        stage === 'Negotiation' ? 'bg-purple-500' :
+                        stage === 'Site Visit' ? 'bg-amber-500' : 'bg-blue-500'
+                      }`} />
+                      <h3 className="font-bold text-xs text-slate-800">{stage}</h3>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {stageOverdueCount > 0 && (
+                        <span className="text-[10px] font-black bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded-md border border-rose-200 flex items-center gap-0.5" title="Overdue leads in this stage">
+                          <AlertTriangle className="w-2.5 h-2.5" /> {stageOverdueCount}
+                        </span>
+                      )}
+                      <span className="text-[10px] font-extrabold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
+                        {stageLeads.length}
                       </span>
-                    )}
-                    <span className="text-[10px] font-extrabold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
-                      {stageLeads.length}
-                    </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-500 font-semibold px-0.5">
+                    <span>Valuation:</span>
+                    <span className="font-mono text-blue-700 font-extrabold">{formatINRCompact(stageTotalVal)}</span>
                   </div>
                 </div>
 
@@ -865,6 +1110,7 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
                 <div className="space-y-3 overflow-y-auto custom-scrollbar flex-1 pr-1">
                   {stageLeads.map((lead) => {
                     const sla = getFollowUpStatus(lead);
+                    const pVal = resolveLeadPipelineValue(lead);
 
                     return (
                       <div
@@ -902,37 +1148,105 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
                           </span>
                         </div>
 
-                        {/* Client Info */}
-                        <div>
+                        {/* Client Info & 16-Field Unified Summary */}
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {(lead.source === 'MagicBricks' || lead.isMagicBricks) && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-rose-50 text-rose-700 border border-rose-200 flex items-center gap-0.5">
+                                <Sparkles className="w-2.5 h-2.5 text-rose-500" /> MagicBricks
+                              </span>
+                            )}
+                            {lead.saleOrLease && (
+                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase border ${
+                                lead.saleOrLease === 'SALE' 
+                                  ? 'bg-purple-50 text-purple-700 border-purple-200' 
+                                  : 'bg-blue-50 text-blue-700 border-blue-200'
+                              }`}>
+                                {lead.saleOrLease}
+                              </span>
+                            )}
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-700">
+                              {lead.leadStatus || lead.stage}
+                            </span>
+                          </div>
+
                           <h4 className="font-bold text-xs text-slate-900 group-hover:text-blue-600 transition flex items-center justify-between">
                             <span>{lead.clientName}</span>
                             <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition" />
                           </h4>
-                          <span className="text-[10px] text-slate-500 font-medium">{lead.company || 'Private Buyer'}</span>
+
+                          <div className="flex items-center justify-between text-[10px] text-slate-500 font-medium">
+                            <span>{lead.company || 'Private Buyer'}</span>
+                            {(lead.locality || lead.preferredLocation) && (
+                              <span className="flex items-center gap-0.5 text-slate-600 font-semibold truncate max-w-[130px]" title={lead.locality || lead.preferredLocation}>
+                                <MapPin className="w-2.5 h-2.5 text-rose-500 shrink-0" />
+                                <span className="truncate">{lead.locality || lead.preferredLocation}</span>
+                              </span>
+                            )}
+                          </div>
+
+                          {lead.briefDesc && (
+                            <div className="text-[10px] text-slate-600 bg-slate-50 p-1.5 rounded-lg border border-slate-100 font-medium line-clamp-1">
+                              <span className="font-bold text-slate-700">Brief: </span>
+                              {lead.briefDesc}
+                            </div>
+                          )}
                         </div>
 
-                        {/* Specs & Budget */}
+                        {/* Specs & Pipeline Valuation Breakdown */}
                         <div className="space-y-1 text-[11px] text-slate-600 bg-slate-50/90 p-2.5 rounded-xl border border-slate-100">
                           <div className="flex items-center justify-between">
                             <span className="text-slate-400 font-medium">Type:</span>
                             <span className="font-bold text-slate-800">{lead.interestedType}</span>
                           </div>
                           <div className="flex items-center justify-between">
-                            <span className="text-slate-400 font-medium">Budget:</span>
-                            <span className="font-extrabold text-blue-700">{formatBudget(lead.budget)}</span>
-                          </div>
-                          {lead.areaRequiredSqFt && (
-                            <div className="flex items-center justify-between">
-                              <span className="text-slate-400 font-medium">Area:</span>
-                              <span className="font-bold text-slate-800">{lead.areaRequiredSqFt.toLocaleString()} sqft</span>
-                            </div>
-                          )}
-                          <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 text-[10px]">
-                            <span className="text-slate-400">Last Contact:</span>
-                            <span className={`font-bold ${sla.isOverdue ? 'text-rose-600' : 'text-slate-700'}`}>
-                              {sla.lastContactText}
+                            <span className="text-slate-400 font-medium">Rate / Sq.Ft:</span>
+                            <span className="font-mono font-bold text-slate-800">
+                              {pVal.pricePerSqFt > 0 ? `₹${pVal.pricePerSqFt}/sqft` : '—'}
                             </span>
                           </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-400 font-medium">Offered Area:</span>
+                            <span className="font-mono font-bold text-slate-800">
+                              {pVal.offeredSqFt > 0 ? `${pVal.offeredSqFt.toLocaleString()} sqft` : '—'}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between pt-1 border-t border-slate-200/80 bg-blue-50/70 -mx-2.5 -mb-2.5 p-2 rounded-b-xl">
+                            <span className="text-[10px] font-bold text-blue-900">Pipeline Value:</span>
+                            <span className="font-black text-xs text-blue-700 font-mono">{pVal.formattedValue}</span>
+                          </div>
+                        </div>
+
+                        {/* 16-Field Key Contacts & WhatsApp Quick Connect */}
+                        <div className="flex items-center justify-between text-[10px] bg-slate-50/70 px-2 py-1.5 rounded-lg border border-slate-100 text-slate-600">
+                          <div className="flex items-center gap-1.5 truncate">
+                            <Phone className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+                            <span className="font-mono font-semibold truncate">{lead.phone}</span>
+                          </div>
+                          {(lead.whatsApp || lead.phone) && (
+                            <a
+                              href={`https://wa.me/${(lead.whatsApp || lead.phone).replace(/\D/g, '')}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="text-emerald-700 font-bold hover:text-emerald-800 flex items-center gap-0.5 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200"
+                              title="Direct WhatsApp Chat"
+                            >
+                              <MessageSquare className="w-2.5 h-2.5 text-emerald-600" />
+                              <span>WhatsApp</span>
+                            </a>
+                          )}
+                        </div>
+
+                        {/* Follow-up 1 Schedule & Contacted By */}
+                        <div className="flex items-center justify-between text-[9px] text-slate-500 px-0.5">
+                          <span className="flex items-center gap-1">
+                            <Calendar className="w-2.5 h-2.5 text-slate-400" />
+                            Follow-up: <strong className="font-mono text-slate-700">{lead.followUp1 || lead.followUpDate || 'Pending'}</strong>
+                          </span>
+                          {lead.leadDate && (
+                            <span className="text-slate-400">Date: {lead.leadDate}</span>
+                          )}
                         </div>
 
                         {/* Card Footer Actions */}
@@ -998,12 +1312,13 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-500 uppercase tracking-wider">
-                  <th className="p-3.5 pl-5">Client &amp; Company</th>
-                  <th className="p-3.5">Contact Details</th>
-                  <th className="p-3.5">Requirement &amp; Budget</th>
-                  <th className="p-3.5">Assigned Agent</th>
-                  <th className="p-3.5">Follow-up SLA Health</th>
+                <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-500 uppercase tracking-wider text-[11px]">
+                  <th className="p-3.5 pl-5">Client &amp; Stakeholder</th>
+                  <th className="p-3.5">Contact &amp; WhatsApp</th>
+                  <th className="p-3.5">Locality &amp; Purpose</th>
+                  <th className="p-3.5">Requirement &amp; Valuation</th>
+                  <th className="p-3.5">Assigned &amp; Contacted</th>
+                  <th className="p-3.5">SLA &amp; Follow-up</th>
                   <th className="p-3.5">Stage</th>
                   <th className="p-3.5 text-right pr-5">Actions</th>
                 </tr>
@@ -1021,63 +1336,150 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
                       onClick={() => setSelectedLeadForDetail(lead)}
                     >
                       <td className="p-3.5 pl-5">
-                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                          {lead.clientName}
+                        <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                          <span>{lead.clientName}</span>
+                          {(lead.source === 'MagicBricks' || lead.isMagicBricks) && (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-50 text-rose-700 border border-rose-200">
+                              MagicBricks
+                            </span>
+                          )}
                           {sla.isOverdue && (
                             <span className="w-2 h-2 rounded-full bg-rose-500" title=">48h Overdue" />
                           )}
                         </div>
-                        <div className="text-[10px] text-slate-500">{lead.company || 'Individual Buyer'}</div>
+                        <div className="text-[10px] text-slate-500">{lead.company || 'Private Buyer'}</div>
+                        {lead.briefDesc && (
+                          <div className="text-[10px] text-slate-600 italic line-clamp-1 mt-0.5">
+                            "{lead.briefDesc}"
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="p-3.5 space-y-1">
+                        <div className="flex items-center gap-1 text-slate-600 text-[11px] truncate max-w-[170px]">
+                          <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span className="truncate">{lead.email}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="flex items-center gap-1 text-slate-700 font-mono text-[11px]">
+                            <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                            {lead.phone}
+                          </span>
+                          {(lead.whatsApp || lead.phone) && (
+                            <a
+                              href={`https://wa.me/${(lead.whatsApp || lead.phone).replace(/\D/g, '')}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 hover:bg-emerald-100 flex items-center gap-0.5"
+                              title="Chat on WhatsApp"
+                            >
+                              <MessageSquare className="w-2.5 h-2.5 text-emerald-600" />
+                              WA
+                            </a>
+                          )}
+                        </div>
+                      </td>
+
+                      <td className="p-3.5 space-y-1">
+                        <div className="flex items-center gap-1 font-semibold text-slate-800 text-[11px]">
+                          <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
+                          <span>{lead.locality || lead.preferredLocation || 'Hyderabad'}</span>
+                        </div>
+                        <div>
+                          <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase border ${
+                            lead.saleOrLease === 'SALE' 
+                              ? 'bg-purple-50 text-purple-700 border-purple-200' 
+                              : 'bg-blue-50 text-blue-700 border-blue-200'
+                          }`}>
+                            {lead.saleOrLease || 'Lease'}
+                          </span>
+                        </div>
                       </td>
 
                       <td className="p-3.5 space-y-0.5">
-                        <div className="flex items-center gap-1 text-slate-600"><Mail className="w-3 h-3 text-slate-400" /> {lead.email}</div>
-                        <div className="flex items-center gap-1 text-slate-600"><Phone className="w-3 h-3 text-slate-400" /> {lead.phone}</div>
+                        {(() => {
+                          const pVal = resolveLeadPipelineValue(lead);
+                          return (
+                            <>
+                              <div className="font-semibold text-slate-800 flex items-center gap-1 flex-wrap">
+                                <span>{lead.interestedType}</span>
+                                <span className="text-slate-400">•</span>
+                                <span className="font-mono text-slate-600">₹{pVal.pricePerSqFt}/sqft</span>
+                                <span className="text-slate-400">•</span>
+                                <span className="font-mono text-slate-600">{pVal.offeredSqFt.toLocaleString()} sqft</span>
+                              </div>
+                              <div className="font-bold text-blue-700 font-mono flex items-center gap-1 text-[11px]">
+                                <span>Val: {pVal.formattedValue}</span>
+                              </div>
+                              {lead.requirementBrief && (
+                                <p className="text-[10px] text-slate-500 line-clamp-1 max-w-xs">
+                                  {lead.requirementBrief}
+                                </p>
+                              )}
+                            </>
+                          );
+                        })()}
                       </td>
 
-                      <td className="p-3.5 space-y-0.5">
-                        <div className="font-semibold text-slate-800">{lead.interestedType} • {lead.preferredLocation}</div>
-                        <div className="font-bold text-blue-700">{formatBudget(lead.budget)}</div>
-                      </td>
-
-                      <td className="p-3.5 text-slate-700 font-medium">
+                      <td className="p-3.5 space-y-1 text-slate-700 font-medium">
                         <div className="flex items-center gap-1">
                           <User className="w-3 h-3 text-slate-400" />
-                          {lead.assignedAgent || 'Sarah Jenkins'}
+                          <span>{lead.assignedAgent || 'Sarah Jenkins'}</span>
                         </div>
+                        {lead.contactedBy && (
+                          <div className="text-[10px] text-slate-400">
+                            By: {lead.contactedBy}
+                          </div>
+                        )}
                       </td>
 
                       {/* SLA Health Column */}
                       <td className="p-3.5">
                         {sla.isOverdue ? (
                           <div className="space-y-0.5">
-                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200 inline-flex items-center gap-1">
-                              <AlertTriangle className="w-3 h-3 text-rose-600" />
+                            <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200 inline-flex items-center gap-1">
+                              <AlertTriangle className="w-2.5 h-2.5 text-rose-600" />
                               {sla.overdueHours}h Overdue
                             </span>
-                            <div className="text-[10px] text-rose-600 font-medium pl-1">
-                              Last contact: {sla.lastContactText}
+                            <div className="text-[10px] text-rose-600 font-medium">
+                              Last: {sla.lastContactText}
                             </div>
+                            {(lead.followUp1 || lead.followUpDate) && (
+                              <div className="text-[9px] text-slate-500 font-mono">
+                                Next: {lead.followUp1 || lead.followUpDate}
+                              </div>
+                            )}
                           </div>
                         ) : sla.isDueSoon ? (
                           <div className="space-y-0.5">
-                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 inline-flex items-center gap-1">
-                              <Clock className="w-3 h-3 text-amber-600" />
+                            <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-200 inline-flex items-center gap-1">
+                              <Clock className="w-2.5 h-2.5 text-amber-600" />
                               Due in {sla.hoursRemaining}h
                             </span>
-                            <div className="text-[10px] text-slate-500 pl-1">
+                            <div className="text-[10px] text-slate-500">
                               Last: {sla.lastContactText}
                             </div>
+                            {(lead.followUp1 || lead.followUpDate) && (
+                              <div className="text-[9px] text-slate-500 font-mono">
+                                Next: {lead.followUp1 || lead.followUpDate}
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <div className="space-y-0.5">
-                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 inline-flex items-center gap-1">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                            <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 inline-flex items-center gap-1">
+                              <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
                               On Track
                             </span>
-                            <div className="text-[10px] text-slate-500 pl-1">
+                            <div className="text-[10px] text-slate-500">
                               Last: {sla.lastContactText}
                             </div>
+                            {(lead.followUp1 || lead.followUpDate) && (
+                              <div className="text-[9px] text-slate-500 font-mono">
+                                Next: {lead.followUp1 || lead.followUpDate}
+                              </div>
+                            )}
                           </div>
                         )}
                       </td>
@@ -1093,13 +1495,13 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
                         </span>
                       </td>
 
-                      <td className="p-3.5 text-right pr-5 space-x-1.5 whitespace-nowrap">
+                      <td className="p-3.5 text-right pr-5 space-x-1 whitespace-nowrap">
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             setQuickFollowUpLead(lead);
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-[10px] inline-flex items-center gap-1"
+                          className="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-[10px] inline-flex items-center gap-1"
                           title="Quick Log Follow-up"
                         >
                           <PhoneCall className="w-3 h-3" />
@@ -1111,10 +1513,10 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
                             e.stopPropagation();
                             handleRunMatchmaker(lead);
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold text-[10px] inline-flex items-center gap-1"
+                          className="px-2 py-1 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold text-[10px] inline-flex items-center gap-1"
                         >
                           <Sparkles className="w-3 h-3" />
-                          AI Match
+                          Match
                         </button>
                       </td>
                     </tr>
@@ -1327,23 +1729,41 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
               </div>
             ) : aiMatchResult ? (
               <div className="space-y-4 text-xs">
-                <div className="p-3 bg-purple-50 rounded-2xl border border-purple-100 text-purple-900 font-medium">
-                  {aiMatchResult.recommendationReason}
+                <div className="p-3 bg-purple-50 rounded-2xl border border-purple-100 text-purple-900 font-medium flex items-start justify-between gap-3">
+                  <span>{aiMatchResult.recommendationReason || aiMatchResult.matchReasoning || 'AI matching completed.'}</span>
+                  {typeof aiMatchResult.leadScore === 'number' && (
+                    <span className="px-2.5 py-1 rounded-full bg-purple-600 text-white font-extrabold text-[10px] shrink-0">
+                      Score: {aiMatchResult.leadScore}
+                    </span>
+                  )}
                 </div>
+
+                {aiMatchResult.recommendedPitch && (
+                  <div className="p-3 bg-blue-50 rounded-2xl border border-blue-100 text-blue-900">
+                    <span className="font-bold block mb-0.5">Recommended Pitch</span>
+                    <span>{aiMatchResult.recommendedPitch}</span>
+                  </div>
+                )}
                 
                 <h4 className="font-bold text-slate-800 text-xs">Top Matched Assets</h4>
                 <div className="space-y-2 max-h-60 overflow-y-auto">
-                  {aiMatchResult.matchedProperties?.map((mp: any) => (
-                    <div key={mp.property.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
-                      <div>
-                        <div className="font-bold text-slate-900">{mp.property.title}</div>
-                        <div className="text-[10px] text-slate-500">{mp.property.city} • {symbol}{(mp.property.price || 0).toLocaleString()}</div>
+                  {aiMatchResult.matchedProperties?.length > 0 ? (
+                    aiMatchResult.matchedProperties.map((mp: any) => (
+                      <div key={mp.property?.id || Math.random()} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+                        <div>
+                          <div className="font-bold text-slate-900">{mp.property?.title || 'Matched Property'}</div>
+                          <div className="text-[10px] text-slate-500">{mp.property?.city || '—'} • {symbol}{(mp.property?.price || 0).toLocaleString()}</div>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">
+                          {mp.matchPercentage}% Match
+                        </span>
                       </div>
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">
-                        {mp.matchPercentage}% Match
-                      </span>
-                    </div>
-                  ))}
+                    ))
+                  ) : (
+                    <p className="text-xs text-slate-400 italic p-3 bg-slate-50 rounded-xl border border-slate-200">
+                      No matching properties found in current inventory. Add active listings to enable property matching.
+                    </p>
+                  )}
                 </div>
               </div>
             ) : null}
@@ -1451,31 +1871,162 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
                   </div>
                 </div>
 
-                {/* Lead Information Card */}
-                <div className="grid grid-cols-2 gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs">
-                  <div>
-                    <span className="text-slate-400 text-[10px] block font-medium">Email</span>
-                    <span className="font-bold text-slate-800">{selectedLeadForDetail.email}</span>
+                {/* Lead Information & Valuation Breakdown Card */}
+                {(() => {
+                  const pVal = resolveLeadPipelineValue(selectedLeadForDetail);
+                  return (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-2 gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs">
+                        <div>
+                          <span className="text-slate-400 text-[10px] block font-medium">Email</span>
+                          <span className="font-bold text-slate-800">{selectedLeadForDetail.email}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 text-[10px] block font-medium">Phone</span>
+                          <span className="font-bold text-slate-800">{selectedLeadForDetail.phone}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 text-[10px] block font-medium">Asset Preference</span>
+                          <span className="font-bold text-slate-800">{selectedLeadForDetail.interestedType}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 text-[10px] block font-medium">Target City / Hub</span>
+                          <span className="font-bold text-slate-800">{selectedLeadForDetail.preferredLocation || 'Hyderabad'}</span>
+                        </div>
+                      </div>
+
+                      {/* Valuation Formula Metric Tile */}
+                      <div className="p-3.5 bg-blue-50/80 rounded-2xl border border-blue-200 text-xs space-y-2">
+                        <span className="text-[10px] font-bold text-blue-900 uppercase tracking-wider block">
+                          Pipeline Valuation (Per Sq.Ft. Rate × Offered Area)
+                        </span>
+                        <div className="grid grid-cols-3 gap-2 text-center">
+                          <div className="p-2 bg-white rounded-xl border border-blue-100">
+                            <span className="text-[9px] text-slate-400 block font-medium">Rate / Sq.Ft</span>
+                            <span className="font-mono font-bold text-slate-800">₹{pVal.pricePerSqFt}/sqft</span>
+                          </div>
+                          <div className="p-2 bg-white rounded-xl border border-blue-100">
+                            <span className="text-[9px] text-slate-400 block font-medium">Offered Area</span>
+                            <span className="font-mono font-bold text-slate-800">{pVal.offeredSqFt.toLocaleString()} sqft</span>
+                          </div>
+                          <div className="p-2 bg-blue-600 text-white rounded-xl shadow-xs">
+                            <span className="text-[9px] text-blue-200 block font-medium">Pipeline Value</span>
+                            <span className="font-mono font-extrabold">{pVal.formattedValue}</span>
+                          </div>
+                        </div>
+                        <div className="text-center text-[10px] text-blue-700 font-mono">
+                          Exact Value: {formatINR(pVal.totalValue)}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* 16-Field Unified CRM Schema Attributes */}
+                <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between border-b pb-2">
+                    <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
+                      16-Field CRM Schema Attributes
+                    </span>
+                    {(selectedLeadForDetail.source === 'MagicBricks' || selectedLeadForDetail.isMagicBricks) && (
+                      <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[10px] font-bold border border-rose-200 flex items-center gap-1">
+                        <Sparkles className="w-3 h-3 text-rose-500" />
+                        MagicBricks Verified Lead
+                      </span>
+                    )}
                   </div>
-                  <div>
-                    <span className="text-slate-400 text-[10px] block font-medium">Phone</span>
-                    <span className="font-bold text-slate-800">{selectedLeadForDetail.phone}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 text-[10px] block font-medium">Budget</span>
-                    <span className="font-bold text-blue-700">{formatBudget(selectedLeadForDetail.budget)}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 text-[10px] block font-medium">Area Required</span>
-                    <span className="font-bold text-slate-800">{selectedLeadForDetail.areaRequiredSqFt?.toLocaleString() || 15000} sqft</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 text-[10px] block font-medium">Asset Preference</span>
-                    <span className="font-bold text-slate-800">{selectedLeadForDetail.interestedType}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 text-[10px] block font-medium">Target City / Hub</span>
-                    <span className="font-bold text-slate-800">{selectedLeadForDetail.preferredLocation}</span>
+
+                  <div className="grid grid-cols-2 gap-2.5 text-[11px]">
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">1. Brief Desc</span>
+                      <span className="font-semibold text-slate-800">{selectedLeadForDetail.briefDesc || selectedLeadForDetail.requirement || 'Commercial Requirement'}</span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">2. Name</span>
+                      <span className="font-bold text-slate-900">{selectedLeadForDetail.clientName}</span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">3. Email</span>
+                      <span className="font-mono text-slate-700 truncate block">{selectedLeadForDetail.email}</span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">4. Mobile</span>
+                      <span className="font-mono font-bold text-slate-800">{selectedLeadForDetail.phone}</span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">5. WhatsApp</span>
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-emerald-700 font-semibold">{selectedLeadForDetail.whatsApp || selectedLeadForDetail.phone}</span>
+                        <a
+                          href={`https://wa.me/${(selectedLeadForDetail.whatsApp || selectedLeadForDetail.phone).replace(/\D/g, '')}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[10px] text-emerald-600 font-bold hover:underline"
+                        >
+                          Chat ↗
+                        </a>
+                      </div>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">6. Locality</span>
+                      <span className="font-semibold text-slate-800">{selectedLeadForDetail.locality || selectedLeadForDetail.preferredLocation || 'Hyderabad'}</span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100 col-span-2">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">7. Requirement Brief By Client</span>
+                      <span className="text-slate-700 font-medium">{selectedLeadForDetail.requirementBrief || selectedLeadForDetail.requirement || 'Standard Office / Retail requirement'}</span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">8. SALE / Lease</span>
+                      <span className="font-bold text-blue-700">{selectedLeadForDetail.saleOrLease || 'Lease'}</span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">9. Contacted By</span>
+                      <span className="font-semibold text-slate-800">{selectedLeadForDetail.contactedBy || selectedLeadForDetail.assignedAgent || 'Sales Desk'}</span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">10. Lead Date</span>
+                      <span className="font-mono text-slate-700">{selectedLeadForDetail.leadDate || selectedLeadForDetail.createdAt?.split('T')[0] || new Date().toISOString().split('T')[0]}</span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">11. Budget</span>
+                      <span className="font-bold text-emerald-700">{formatINR(selectedLeadForDetail.budget)}</span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">12. Lead Status</span>
+                      <span className="font-bold text-slate-800">{selectedLeadForDetail.leadStatus || selectedLeadForDetail.stage || 'New'}</span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">13. Follow Up 1</span>
+                      <span className="font-mono text-slate-700">{selectedLeadForDetail.followUp1 || selectedLeadForDetail.followUpDate || '—'}</span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">14. Follow Up 2</span>
+                      <span className="font-mono text-slate-700">{selectedLeadForDetail.followUp2 || '—'}</span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">15. Follow Up 3</span>
+                      <span className="font-mono text-slate-700">{selectedLeadForDetail.followUp3 || '—'}</span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-100 col-span-2">
+                      <span className="text-[10px] font-bold text-slate-400 block uppercase">16. Last Update</span>
+                      <span className="font-mono text-slate-700">{selectedLeadForDetail.lastUpdate || selectedLeadForDetail.lastContactedAt || '—'}</span>
+                    </div>
                   </div>
                 </div>
 
@@ -1540,7 +2091,7 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
                             }`}>
                               {act.type}
                             </span>
-                            <span className="text-[10px] text-slate-400">{act.date || act.timestamp}</span>
+                            <span className="text-[10px] text-slate-400">{formatActivityTime(act.date || act.timestamp)}</span>
                           </div>
                           <p className="text-slate-800 text-xs font-semibold">{act.title}</p>
                           <p className="text-slate-600 text-xs font-normal">{act.details || act.description}</p>
@@ -1580,129 +2131,407 @@ export const LeadsPipeline: React.FC<LeadsPipelineProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleCreateLead} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Client Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={newLeadForm.clientName}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, clientName: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200"
-                    placeholder="e.g. Anand Mahindra"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Company</label>
-                  <input
-                    type="text"
-                    value={newLeadForm.company}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, company: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200"
-                    placeholder="e.g. Apex Tech Ltd"
-                  />
-                </div>
+            {/* Quick Bulk Import Directory / MagicBricks trigger */}
+            <div className="p-3 bg-gradient-to-r from-blue-50 to-rose-50 border border-slate-200 rounded-2xl flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <FileSpreadsheet className="w-4 h-4 text-blue-600 shrink-0" />
+                <span className="text-[11px] text-slate-800 font-medium">
+                  Have an external sheet, PDF directory, or MagicBricks inquiries?
+                </span>
               </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddModal(false);
+                    setInitialImportTab('upload');
+                    setShowImportModal(true);
+                  }}
+                  className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-[11px] font-bold transition shadow-sm active:scale-95"
+                >
+                  Import Directory (16-Field)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddModal(false);
+                    setInitialImportTab('magicbricks');
+                    setShowImportModal(true);
+                  }}
+                  className="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[11px] font-bold transition shadow-sm active:scale-95 flex items-center gap-1"
+                >
+                  <Sparkles className="w-3 h-3 text-amber-300" />
+                  MagicBricks Leads
+                </button>
+              </div>
+            </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Email *</label>
-                  <input
-                    type="email"
-                    required
-                    value={newLeadForm.email}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, email: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200"
-                    placeholder="client@company.com"
-                  />
+            <form onSubmit={handleCreateLead} className="space-y-4 text-xs max-h-[75vh] overflow-y-auto pr-1 custom-scrollbar">
+              
+              {/* SECTION 1: Identity & Contact (Fields 1-5) */}
+              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
+                <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                  1. Stakeholder Identity &amp; Contact Details (Fields 1-5)
                 </div>
+
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Phone *</label>
+                  <label className="font-bold text-slate-700 block mb-1">1. Brief Desc / Inquiry Title</label>
                   <input
                     type="text"
-                    required
-                    value={newLeadForm.phone}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, phone: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200"
-                    placeholder="+91 98490 12345"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Property Type</label>
-                  <select
-                    value={newLeadForm.interestedType}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, interestedType: e.target.value as any })}
+                    value={newLeadForm.briefDesc}
+                    onChange={(e) => setNewLeadForm({ ...newLeadForm, briefDesc: e.target.value })}
                     className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
-                  >
-                    <option value="Commercial">Commercial</option>
-                    <option value="Warehouse">Warehouse</option>
-                    <option value="Retail">Retail</option>
-                    <option value="Residential">Residential</option>
-                    <option value="Land">Land</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Budget ({symbol})</label>
-                  <input
-                    type="number"
-                    value={newLeadForm.budget}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, budget: Number(e.target.value) })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200"
+                    placeholder="e.g. MagicBricks Inbound [MB-781923] or Corporate Office Expansion"
                   />
                 </div>
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Area (sqft)</label>
-                  <input
-                    type="number"
-                    value={newLeadForm.areaRequiredSqFt}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, areaRequiredSqFt: Number(e.target.value) })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200"
-                  />
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">2. Client Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={newLeadForm.clientName}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, clientName: e.target.value })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+                      placeholder="e.g. Vikramaditya Singhania"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Company / Organization</label>
+                    <input
+                      type="text"
+                      value={newLeadForm.company}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, company: e.target.value })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+                      placeholder="e.g. Apex Tech Ltd"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">3. Email Address *</label>
+                    <input
+                      type="email"
+                      required
+                      value={newLeadForm.email}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, email: e.target.value })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+                      placeholder="client@company.com"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">4. Mobile Number *</label>
+                    <input
+                      type="text"
+                      required
+                      value={newLeadForm.phone}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNewLeadForm({ 
+                          ...newLeadForm, 
+                          phone: val,
+                          whatsApp: newLeadForm.whatsApp ? newLeadForm.whatsApp : val
+                        });
+                      }}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+                      placeholder="+91 98490 12345"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">5. WhatsApp Number</label>
+                    <input
+                      type="text"
+                      value={newLeadForm.whatsApp}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, whatsApp: e.target.value })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white text-emerald-700 font-semibold"
+                      placeholder="+91 98490 12345"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Target Location</label>
-                  <input
-                    type="text"
-                    value={newLeadForm.preferredLocation}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, preferredLocation: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200"
-                    placeholder="e.g. Hyderabad, Financial District"
-                  />
+              {/* SECTION 2: Locality & Requirements (Fields 6-8) */}
+              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
+                <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                  2. Locality &amp; Space Requirements (Fields 6-8)
                 </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="col-span-2">
+                    <label className="font-bold text-slate-700 block mb-1">6. Locality / Preferred Hub *</label>
+                    <input
+                      type="text"
+                      required
+                      value={newLeadForm.locality}
+                      onChange={(e) => setNewLeadForm({ 
+                        ...newLeadForm, 
+                        locality: e.target.value,
+                        preferredLocation: e.target.value 
+                      })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+                      placeholder="e.g. Hitec City, Hyderabad"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">8. SALE / Lease *</label>
+                    <div className="grid grid-cols-2 gap-1.5 p-1 bg-white border border-slate-200 rounded-xl">
+                      <button
+                        type="button"
+                        onClick={() => setNewLeadForm({ ...newLeadForm, saleOrLease: 'Lease' })}
+                        className={`py-1.5 rounded-lg text-xs font-bold transition ${
+                          newLeadForm.saleOrLease === 'Lease' 
+                            ? 'bg-blue-600 text-white shadow-xs' 
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Lease
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewLeadForm({ ...newLeadForm, saleOrLease: 'SALE' })}
+                        className={`py-1.5 rounded-lg text-xs font-bold transition ${
+                          newLeadForm.saleOrLease === 'SALE' 
+                            ? 'bg-purple-600 text-white shadow-xs' 
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        SALE
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Asset Preference</label>
+                    <select
+                      value={newLeadForm.interestedType}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, interestedType: e.target.value as any })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+                    >
+                      <option value="Commercial">Commercial Office</option>
+                      <option value="Warehouse">Warehouse &amp; Logistics</option>
+                      <option value="Retail">Retail Showroom</option>
+                      <option value="Residential">Residential High-rise</option>
+                      <option value="Land">Industrial / Commercial Land</option>
+                    </select>
+                  </div>
+                  <div className="col-span-2">
+                    <label className="font-bold text-slate-700 block mb-1">7. Requirement Brief By Client</label>
+                    <input
+                      type="text"
+                      value={newLeadForm.requirementBrief}
+                      onChange={(e) => setNewLeadForm({ 
+                        ...newLeadForm, 
+                        requirementBrief: e.target.value,
+                        requirement: e.target.value 
+                      })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+                      placeholder="e.g. 25,000 sq ft plug-and-play setup with 250 workstations & 100% DG backup"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 3: Valuation Formula Box (Field 11) */}
+              <div className="p-3.5 bg-blue-50/80 rounded-2xl border border-blue-200 space-y-2.5">
+                <span className="text-[10px] font-bold text-blue-900 uppercase tracking-wider block">
+                  3. Financials &amp; Pipeline Valuation (11. Budget = Price/Sq.Ft × Area)
+                </span>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Rate per Sq.Ft. (₹/sqft) *</label>
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      placeholder="e.g. 120"
+                      value={newLeadForm.ratePerSqFt}
+                      onChange={(e) => {
+                        const r = e.target.value === '' ? '' : Number(e.target.value);
+                        const a = Number(newLeadForm.areaRequiredSqFt) || 0;
+                        setNewLeadForm({ 
+                          ...newLeadForm, 
+                          ratePerSqFt: r,
+                          budget: (Number(r) || 0) * a
+                        });
+                      }}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-mono font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Area Required (Sq.Ft.) *</label>
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      placeholder="e.g. 25000"
+                      value={newLeadForm.areaRequiredSqFt}
+                      onChange={(e) => {
+                        const a = e.target.value === '' ? '' : Number(e.target.value);
+                        const r = Number(newLeadForm.ratePerSqFt) || 0;
+                        setNewLeadForm({ 
+                          ...newLeadForm, 
+                          areaRequiredSqFt: a,
+                          budget: r * (Number(a) || 0)
+                        });
+                      }}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white font-mono font-bold"
+                    />
+                  </div>
+                </div>
+
+                {/* Auto Calculated Live Box */}
+                <div className="p-2.5 rounded-xl bg-white border border-blue-200 shadow-xs flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] text-slate-500 font-bold block">
+                      Computed Pipeline Value ({newLeadForm.ratePerSqFt ? `₹${newLeadForm.ratePerSqFt}/sqft` : 'Rate'} × {newLeadForm.areaRequiredSqFt ? `${Number(newLeadForm.areaRequiredSqFt).toLocaleString()} sqft` : 'Area'}):
+                    </span>
+                    <span className="text-sm font-extrabold text-blue-700 font-mono">
+                      {formatINR((Number(newLeadForm.ratePerSqFt) || 0) * (Number(newLeadForm.areaRequiredSqFt) || 0))}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-bold bg-blue-100 text-blue-800 px-2 py-1 rounded-lg font-mono">
+                    {formatINRCompact((Number(newLeadForm.ratePerSqFt) || 0) * (Number(newLeadForm.areaRequiredSqFt) || 0))}
+                  </span>
+                </div>
+              </div>
+
+              {/* SECTION 4: Governance & Follow-up Schedule (Fields 9, 10, 12-16) */}
+              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
+                <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                  4. Governance, Status &amp; Follow-up Schedule (Fields 9, 10, 12-16)
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">9. Contacted By</label>
+                    <input
+                      type="text"
+                      value={newLeadForm.contactedBy}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, contactedBy: e.target.value })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+                      placeholder="e.g. MagicBricks, Referral, Sales Desk"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">Assigned Executive</label>
+                    <select
+                      value={newLeadForm.assignedAgent}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, assignedAgent: e.target.value })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
+                    >
+                      <option value="Sarah Jenkins">Sarah Jenkins</option>
+                      <option value="Marcus Thorne">Marcus Thorne</option>
+                      <option value="Elena Rostova">Elena Rostova</option>
+                      <option value="Kalyan">Kalyan</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">10. Lead Date</label>
+                    <input
+                      type="date"
+                      value={newLeadForm.leadDate}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, leadDate: e.target.value })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-4 gap-3">
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">12. Lead Status</label>
+                    <select
+                      value={newLeadForm.leadStatus}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, leadStatus: e.target.value as any })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white font-semibold"
+                    >
+                      <option value="New">New</option>
+                      <option value="Contacted">Contacted</option>
+                      <option value="Meeting">Meeting</option>
+                      <option value="Site Visit">Site Visit</option>
+                      <option value="Negotiation">Negotiation</option>
+                      <option value="Closed Won">Closed Won</option>
+                      <option value="Closed Lost">Closed Lost</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">13. Follow Up 1</label>
+                    <input
+                      type="date"
+                      value={newLeadForm.followUp1}
+                      onChange={(e) => setNewLeadForm({ 
+                        ...newLeadForm, 
+                        followUp1: e.target.value,
+                        followUpDate: e.target.value 
+                      })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">14. Follow Up 2</label>
+                    <input
+                      type="date"
+                      value={newLeadForm.followUp2}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, followUp2: e.target.value })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">15. Follow Up 3</label>
+                    <input
+                      type="date"
+                      value={newLeadForm.followUp3}
+                      onChange={(e) => setNewLeadForm({ ...newLeadForm, followUp3: e.target.value })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 bg-white font-mono"
+                    />
+                  </div>
+                </div>
+
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Assigned Executive</label>
-                  <select
-                    value={newLeadForm.assignedAgent}
-                    onChange={(e) => setNewLeadForm({ ...newLeadForm, assignedAgent: e.target.value })}
+                  <label className="font-bold text-slate-700 block mb-1">16. Remarks / Last Update Notes</label>
+                  <textarea
+                    rows={2}
+                    value={newLeadForm.notes}
+                    onChange={(e) => setNewLeadForm({ ...newLeadForm, notes: e.target.value })}
                     className="w-full p-2.5 rounded-xl border border-slate-200 bg-white"
-                  >
-                    <option value="Sarah Jenkins">Sarah Jenkins</option>
-                    <option value="Marcus Thorne">Marcus Thorne</option>
-                    <option value="Elena Rostova">Elena Rostova</option>
-                    <option value="Kalyan">Kalyan</option>
-                  </select>
+                    placeholder="Any specific negotiation points, client preferences, or conversation notes..."
+                  />
                 </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl font-bold">
+                <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl font-bold cursor-pointer">
                   Cancel
                 </button>
-                <button type="submit" className="px-5 py-2 bg-blue-600 text-white rounded-xl font-bold shadow-md hover:bg-blue-500">
-                  Save &amp; Start Tracking
+                <button type="submit" className="px-5 py-2 bg-blue-600 text-white rounded-xl font-bold shadow-md hover:bg-blue-500 cursor-pointer">
+                  Save &amp; Track in CRM (16 Fields)
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* Import Directory Modal (16-Field Unified CRM Schema) */}
+      <ImportDirectoryModal 
+        isOpen={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        existingClients={clients || []}
+        inventory={properties}
+        onCommitImport={handleCommitImport}
+        initialTab={initialImportTab}
+        userEmail={userEmail}
+      />
 
     </div>
   );

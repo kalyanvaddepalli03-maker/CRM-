@@ -31,7 +31,7 @@ export const PropertyComparisonModal: React.FC<PropertyComparisonModalProps> = (
   };
 
   const handleExportPDF = () => {
-    alert('Exporting comparison sheet as branded PDF report...');
+    window.print();
   };
 
   return (
@@ -43,7 +43,7 @@ export const PropertyComparisonModal: React.FC<PropertyComparisonModalProps> = (
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="px-2.5 py-0.5 rounded-md bg-blue-600/30 text-blue-300 border border-blue-500/30 text-[10px] font-bold">
-                PROPERP Comparison Matrix
+                V ASSETRAA Comparison Matrix
               </span>
               <span className="text-xs text-slate-400">Comparing {selectedProperties.length} Properties</span>
             </div>
@@ -319,7 +319,7 @@ export const PropertyComparisonModal: React.FC<PropertyComparisonModalProps> = (
 
         {/* Footer */}
         <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500 print:hidden">
-          <span>PROPERP Real Estate Enterprise Intelligence System</span>
+          <span>V ASSETRAA Real Estate Enterprise Intelligence System</span>
           <button
             onClick={onClose}
             className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold transition"

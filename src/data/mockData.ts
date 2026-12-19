@@ -11,6 +11,13 @@ import {
   NotificationItem 
 } from '../types';
 
+// Helper for dynamic relative dates
+const getRelativeDate = (offsetDays: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return d.toISOString().split('T')[0];
+};
+
 export const INITIAL_PROPERTIES: BaseProperty[] = [];
 export const INITIAL_CLIENTS: Client[] = [];
 export const INITIAL_LEADS: Lead[] = [];

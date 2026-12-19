@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   Building2, 
   Warehouse, 
@@ -21,7 +21,10 @@ import {
   ChevronRight,
   ShieldCheck,
   CheckCircle2,
-  MapPin
+  MapPin,
+  Zap,
+  BarChart3,
+  Layers
 } from 'lucide-react';
 import { 
   ResponsiveContainer, 
@@ -47,11 +50,8 @@ import {
   ActivityItem, 
   NotificationItem 
 } from '../../types';
-import { 
-  MONTHLY_REVENUE_DATA, 
-  LEAD_FUNNEL_DATA, 
-  PROPERTY_DISTRIBUTION_DATA 
-} from '../../data/mockData';
+import { resolveDealPipelineValue } from '../../utils/propertyFinancials';
+import { PerformanceSubsection } from './PerformanceSubsection';
 
 interface ExecutiveDashboardProps {
   properties?: BaseProperty[];
@@ -80,6 +80,8 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
   const onOpenQuickAction = props.onOpenQuickAction || (() => {});
   const onSelectProperty = props.onSelectProperty || (() => {});
   const onNavigateTab = props.onNavigateTab || props.onNavigate || (() => {});
+
+  const [dashboardView, setDashboardView] = useState<'all' | 'performance' | 'portfolio'>('all');
 
   const totalProps = properties.length;
   const commercialCount = properties.filter(p => p.type === 'Commercial').length;
@@ -113,7 +115,40 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
     { stage: 'Closed Won', count: leads.filter(l => l.stage === 'Closed Won').length, fill: '#16A34A' }
   ];
 
-  const totalRevenueNumber = deals.reduce((sum, d) => sum + d.value, 0);
+  const totalRevenueNumber = deals.reduce((sum, d) => sum + resolveDealPipelineValue(d).totalValue, 0);
+
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const currentMonthIdx = new Date().getMonth();
+  const monthlyBuckets: Array<{ month: string; revenue: number; leases: number }> = Array.from({ length: 6 }, (_, offset) => {
+    const idx = (currentMonthIdx - 5 + offset + 12) % 12;
+    return { month: monthNames[idx], revenue: 0, leases: 0 };
+  });
+
+  deals.forEach((deal) => {
+    const valCr = resolveDealPipelineValue(deal).totalValue / 10000000;
+    const rawDate = (deal as any).expectedCloseDate || (deal as any).createdAt;
+    const parsed = rawDate ? new Date(rawDate) : null;
+    const targetMonth = parsed && !Number.isNaN(parsed.getTime()) ? monthNames[parsed.getMonth()] : monthNames[currentMonthIdx];
+    const bucket = monthlyBuckets.find(b => b.month === targetMonth) || monthlyBuckets[monthlyBuckets.length - 1];
+    bucket.revenue = Number((bucket.revenue + valCr).toFixed(2));
+    bucket.leases += 1;
+  });
+
+  const monthlyRevenueData = monthlyBuckets;
+
+  const getVisitDateParts = (rawDate?: string) => {
+    if (!rawDate) return { month: 'TBD', day: '--' };
+    const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(rawDate);
+    if (isoMatch) return { month: isoMatch[2], day: isoMatch[3] };
+    const parsed = new Date(rawDate);
+    if (!Number.isNaN(parsed.getTime())) {
+      return {
+        month: String(parsed.getMonth() + 1).padStart(2, '0'),
+        day: String(parsed.getDate()).padStart(2, '0')
+      };
+    }
+    return { month: 'TBD', day: '--' };
+  };
 
   const formatCurrency = (val: number) => {
     if (val >= 10000000) {
@@ -190,17 +225,67 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
         </div>
       </div>
 
+      {/* Dashboard Sub-navigation / View Switcher */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
+        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-xl">
+          <button
+            onClick={() => setDashboardView('all')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-2 ${
+              dashboardView === 'all'
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+            }`}
+            id="dash-view-all"
+          >
+            <Layers className="w-3.5 h-3.5" />
+            Executive Cockpit (All)
+          </button>
+          <button
+            onClick={() => setDashboardView('performance')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-2 ${
+              dashboardView === 'performance'
+                ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30'
+                : 'text-blue-700 bg-blue-50/70 hover:bg-blue-100/80'
+            }`}
+            id="dash-view-performance"
+          >
+            <Zap className="w-3.5 h-3.5 text-blue-400" />
+            Performance & Forecasts
+            <span className="px-1.5 py-0.5 rounded-full bg-blue-500/20 text-[10px] font-extrabold uppercase">
+              New
+            </span>
+          </button>
+          <button
+            onClick={() => setDashboardView('portfolio')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-2 ${
+              dashboardView === 'portfolio'
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+            }`}
+            id="dash-view-portfolio"
+          >
+            <Building2 className="w-3.5 h-3.5" />
+            Portfolio & Tours
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+          <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span className="hidden sm:inline">Active Telemetry:</span> {deals.length} Live Deals • {leads.length} Leads • {properties.length} Properties
+        </div>
+      </div>
+
       {/* KPI Cards Grid (10 Requested Metrics) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
         
         {/* Total Properties */}
         <div 
           onClick={() => onNavigateTab('properties')}
-          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-slate-300 transition-all duration-300 ease-out cursor-pointer group active:scale-[0.98]"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Properties</span>
-            <div className="p-2 rounded-xl bg-slate-100 text-slate-800 group-hover:bg-blue-50 group-hover:text-blue-600 transition">
+            <div className="p-2 rounded-xl bg-slate-100 text-slate-800 group-hover:bg-blue-50 group-hover:text-blue-600 transition duration-200 group-hover:scale-110">
               <Building2 className="w-4 h-4" />
             </div>
           </div>
@@ -219,11 +304,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
         {/* Commercial */}
         <div 
           onClick={() => onNavigateTab('properties')}
-          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-sky-300 transition-all duration-300 ease-out cursor-pointer group active:scale-[0.98]"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Commercial</span>
-            <div className="p-2 rounded-xl bg-sky-50 text-sky-600 group-hover:bg-sky-100 transition">
+            <div className="p-2 rounded-xl bg-sky-50 text-sky-600 group-hover:bg-sky-100 transition duration-200 group-hover:scale-110">
               <Building2 className="w-4 h-4" />
             </div>
           </div>
@@ -234,11 +319,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
         {/* Warehouse */}
         <div 
           onClick={() => onNavigateTab('properties')}
-          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-amber-300 transition-all duration-300 ease-out cursor-pointer group active:scale-[0.98]"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Warehouse</span>
-            <div className="p-2 rounded-xl bg-amber-50 text-amber-600 group-hover:bg-amber-100 transition">
+            <div className="p-2 rounded-xl bg-amber-50 text-amber-600 group-hover:bg-amber-100 transition duration-200 group-hover:scale-110">
               <Warehouse className="w-4 h-4" />
             </div>
           </div>
@@ -249,11 +334,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
         {/* Retail */}
         <div 
           onClick={() => onNavigateTab('properties')}
-          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-emerald-300 transition-all duration-300 ease-out cursor-pointer group active:scale-[0.98]"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Retail</span>
-            <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100 transition">
+            <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100 transition duration-200 group-hover:scale-110">
               <Store className="w-4 h-4" />
             </div>
           </div>
@@ -264,11 +349,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
         {/* Residential */}
         <div 
           onClick={() => onNavigateTab('properties')}
-          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-indigo-300 transition-all duration-300 ease-out cursor-pointer group active:scale-[0.98]"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Residential</span>
-            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100 transition">
+            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100 transition duration-200 group-hover:scale-110">
               <Home className="w-4 h-4" />
             </div>
           </div>
@@ -279,11 +364,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
         {/* Land */}
         <div 
           onClick={() => onNavigateTab('properties')}
-          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-green-300 transition-all duration-300 ease-out cursor-pointer group active:scale-[0.98]"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Land</span>
-            <div className="p-2 rounded-xl bg-green-50 text-green-600 group-hover:bg-green-100 transition">
+            <div className="p-2 rounded-xl bg-green-50 text-green-600 group-hover:bg-green-100 transition duration-200 group-hover:scale-110">
               <LandPlot className="w-4 h-4" />
             </div>
           </div>
@@ -294,11 +379,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
         {/* Leads */}
         <div 
           onClick={() => onNavigateTab('leads')}
-          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-blue-300 transition-all duration-300 ease-out cursor-pointer group active:scale-[0.98]"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Leads Pipeline</span>
-            <div className="p-2 rounded-xl bg-blue-50 text-blue-600 group-hover:bg-blue-100 transition">
+            <div className="p-2 rounded-xl bg-blue-50 text-blue-600 group-hover:bg-blue-100 transition duration-200 group-hover:scale-110">
               <Target className="w-4 h-4" />
             </div>
           </div>
@@ -317,11 +402,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
         {/* Clients */}
         <div 
           onClick={() => onNavigateTab('clients')}
-          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-purple-300 transition-all duration-300 ease-out cursor-pointer group active:scale-[0.98]"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Clients & REITs</span>
-            <div className="p-2 rounded-xl bg-purple-50 text-purple-600 group-hover:bg-purple-100 transition">
+            <div className="p-2 rounded-xl bg-purple-50 text-purple-600 group-hover:bg-purple-100 transition duration-200 group-hover:scale-110">
               <Users className="w-4 h-4" />
             </div>
           </div>
@@ -334,11 +419,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
         {/* Deals */}
         <div 
           onClick={() => onNavigateTab('deals')}
-          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer group"
+          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-amber-300 transition-all duration-300 ease-out cursor-pointer group active:scale-[0.98]"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Active Deals</span>
-            <div className="p-2 rounded-xl bg-amber-50 text-amber-600 group-hover:bg-amber-100 transition">
+            <div className="p-2 rounded-xl bg-amber-50 text-amber-600 group-hover:bg-amber-100 transition duration-200 group-hover:scale-110">
               <Kanban className="w-4 h-4" />
             </div>
           </div>
@@ -351,11 +436,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
         {/* Revenue */}
         <div 
           onClick={() => onNavigateTab('deals')}
-          className="p-4 rounded-2xl bg-gradient-to-br from-blue-900 to-slate-900 border border-blue-800 text-white shadow-md hover:shadow-lg transition cursor-pointer group"
+          className="p-4 rounded-2xl bg-gradient-to-br from-blue-900 via-slate-900 to-slate-950 border border-blue-800 text-white shadow-md hover:shadow-2xl hover:shadow-blue-950/50 hover:-translate-y-1 hover:border-blue-400/60 transition-all duration-300 ease-out cursor-pointer group active:scale-[0.98]"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-blue-200 uppercase tracking-wider">Pipeline Value</span>
-            <div className="p-2 rounded-xl bg-blue-600/40 text-blue-300">
+            <div className="p-2 rounded-xl bg-blue-600/40 text-blue-300 group-hover:bg-blue-500/50 transition duration-200 group-hover:scale-110">
               <IndianRupee className="w-4 h-4" />
             </div>
           </div>
@@ -373,281 +458,310 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = (props) => 
 
       </div>
 
-      {/* Analytics Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Monthly Revenue & Lease Volume Chart */}
-        <div className="lg:col-span-2 p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Activity className="w-4 h-4 text-blue-600" />
-                Monthly Revenue & Transaction Velocity
-              </h2>
-              <p className="text-xs text-slate-500">Commercial lease deal flow (₹ Cr) and total lease signoffs</p>
-            </div>
-            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-semibold text-xs">2026 YTD</span>
-          </div>
+      {/* NEW PERFORMANCE SUBSECTION: Lead Conversion Rates, Agent Productivity & Revenue Forecasts */}
+      {(dashboardView === 'all' || dashboardView === 'performance') && (
+        <PerformanceSubsection 
+          deals={deals}
+          leads={leads}
+          siteVisits={siteVisits}
+          properties={properties}
+          currency={currency}
+          onNavigateTab={onNavigateTab}
+        />
+      )}
 
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={MONTHLY_REVENUE_DATA} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.4}/>
-                    <stop offset="95%" stopColor="#2563EB" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-                <XAxis dataKey="month" stroke="#94A3B8" fontSize={11} tickLine={false} />
-                <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} />
-                <Tooltip 
-                  contentStyle={{ backgroundColor: '#0F172A', borderRadius: '12px', borderColor: '#334155', color: '#fff', fontSize: '12px' }}
-                />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Area type="monotone" dataKey="revenue" name="Revenue (₹ Cr)" stroke="#2563EB" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
-                <Area type="monotone" dataKey="leases" name="Lease Contracts" stroke="#16A34A" strokeWidth={2} fillOpacity={0.1} fill="#16A34A" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Property Type Distribution Pie Chart */}
-        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900 mb-1">Property Mix Allocation</h2>
-            <p className="text-xs text-slate-500 mb-4">Inventory weightage across key verticals</p>
+      {/* Analytics Charts Row: Monthly Revenue & Property Mix */}
+      {(dashboardView === 'all' || dashboardView === 'portfolio') && (
+        <>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             
-            <div className="h-48 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={pieChartData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={50}
-                    outerRadius={75}
-                    paddingAngle={totalProps > 0 ? 5 : 0}
-                    dataKey="value"
-                  >
-                    {pieChartData.map((entry, index) => (
-                      <Cell key={`pie-cell-${entry.name}-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip contentStyle={{ backgroundColor: '#0F172A', borderRadius: '8px', color: '#fff', fontSize: '11px' }} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-100">
-            {rawPropertyDistribution.map((item) => (
-              <div key={item.name} className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-                <span className="text-slate-600 font-medium text-[11px]">{item.name} ({item.value}%)</span>
+            {/* Monthly Revenue & Lease Volume Chart */}
+            <div className="lg:col-span-2 p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:border-slate-300 transition-all duration-300 ease-out">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-blue-600" />
+                    Monthly Revenue & Transaction Velocity
+                  </h2>
+                  <p className="text-xs text-slate-500">Commercial lease deal flow (₹ Cr) and total lease signoffs</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-semibold text-xs">2026 YTD</span>
               </div>
-            ))}
-          </div>
-        </div>
 
-      </div>
-
-      {/* Middle Row: Lead Funnel & Upcoming Site Visits */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        
-        {/* Lead Funnel Bar Chart */}
-        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">CRM Lead Conversion Funnel</h2>
-              <p className="text-xs text-slate-500">Inbound to Closed Deals pipeline stage drop-off</p>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={monthlyRevenueData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#2563EB" stopOpacity={0.4}/>
+                        <stop offset="95%" stopColor="#2563EB" stopOpacity={0}/>
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                    <XAxis dataKey="month" stroke="#94A3B8" fontSize={11} tickLine={false} />
+                    <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} />
+                    <Tooltip 
+                      contentStyle={{ backgroundColor: '#0F172A', borderRadius: '12px', borderColor: '#334155', color: '#fff', fontSize: '12px' }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: '12px' }} />
+                    <Area type="monotone" dataKey="revenue" name="Revenue (₹ Cr)" stroke="#2563EB" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
+                    <Area type="monotone" dataKey="leases" name="Lease Contracts" stroke="#16A34A" strokeWidth={2} fillOpacity={0.1} fill="#16A34A" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
             </div>
-            <button 
-              onClick={() => onNavigateTab('leads')}
-              className="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-1"
-            >
-              Pipeline Board <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
 
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={activeLeadFunnel} layout="vertical" margin={{ top: 5, right: 30, left: 40, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" horizontal={false} />
-                <XAxis type="number" stroke="#94A3B8" fontSize={11} allowDecimals={false} />
-                <YAxis dataKey="stage" type="category" stroke="#475569" fontSize={11} width={100} />
-                <Tooltip contentStyle={{ backgroundColor: '#0F172A', borderRadius: '8px', color: '#fff', fontSize: '12px' }} />
-                <Bar dataKey="count" radius={[0, 8, 8, 0]}>
-                  {activeLeadFunnel.map((entry, index) => (
-                    <Cell key={`funnel-cell-${entry.stage}-${index}`} fill={entry.fill} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Upcoming Site Visits Widget */}
-        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-4">
+            {/* Property Type Distribution Pie Chart */}
+            <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:border-slate-300 transition-all duration-300 ease-out flex flex-col justify-between">
               <div>
-                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <CalendarCheck className="w-4 h-4 text-indigo-600" />
-                  Upcoming Site Visits
-                </h2>
-                <p className="text-xs text-slate-500">Scheduled property walkthroughs & client tours</p>
+                <h2 className="text-sm font-bold text-slate-900 mb-1">Property Mix Allocation</h2>
+                <p className="text-xs text-slate-500 mb-4">Inventory weightage across key verticals</p>
+                
+                <div className="h-48 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={pieChartData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={50}
+                        outerRadius={75}
+                        paddingAngle={totalProps > 0 ? 5 : 0}
+                        dataKey="value"
+                      >
+                        {pieChartData.map((entry, index) => (
+                          <Cell key={`pie-cell-${entry.name}-${index}`} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip contentStyle={{ backgroundColor: '#0F172A', borderRadius: '8px', color: '#fff', fontSize: '11px' }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
-              <button 
-                onClick={() => onNavigateTab('site-visits')}
-                className="text-xs font-semibold text-indigo-600 hover:underline flex items-center gap-1"
-              >
-                View Calendar <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
 
-            {upcomingVisits.length > 0 ? (
-              <div className="space-y-3">
-                {upcomingVisits.map((visit) => (
-                  <div key={visit.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 hover:border-indigo-300 transition flex items-center justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <div className="p-2.5 rounded-xl bg-indigo-100 text-indigo-700 font-bold text-xs flex flex-col items-center min-w-[50px]">
-                        <span className="text-[10px] uppercase font-bold tracking-wider">{visit.date.split('-')[1]}</span>
-                        <span className="text-base leading-none">{visit.date.split('-')[2]}</span>
-                      </div>
-                      <div>
-                        <h3 className="text-xs font-bold text-slate-900 line-clamp-1">{visit.propertyTitle}</h3>
-                        <p className="text-[11px] text-slate-600 font-medium">{visit.clientName} ({visit.time})</p>
-                        <p className="text-[10px] text-slate-400 mt-0.5">Assigned Agent: {visit.agentName}</p>
-                      </div>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold whitespace-nowrap">
-                      {visit.status}
-                    </span>
+              <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-100">
+                {rawPropertyDistribution.map((item) => (
+                  <div key={item.name} className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                    <span className="text-slate-600 font-medium text-[11px]">{item.name} ({item.value}%)</span>
                   </div>
                 ))}
               </div>
-            ) : (
-              <div className="py-8 text-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200 text-slate-400 text-xs">
-                <CalendarCheck className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                <p className="font-semibold text-slate-600">No Upcoming Tours Scheduled</p>
-                <p className="text-[11px] text-slate-400 mt-0.5">Schedule property walkthroughs from the Site Visits tab.</p>
-              </div>
-            )}
-          </div>
-        </div>
-
-      </div>
-
-      {/* Bottom Feeds: Latest Properties & Recent ERP Activities */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Latest Properties Grid */}
-        <div className="lg:col-span-2 p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">Latest Property Inventory Added</h2>
-              <p className="text-xs text-slate-500">Recently published Grade A floors, warehouses, and land</p>
             </div>
-            <button 
-              onClick={() => onNavigateTab('properties')}
-              className="text-xs font-semibold text-blue-600 hover:underline"
-            >
-              Full Inventory ({properties.length}) →
-            </button>
-          </div>
 
-          {latestPropertiesList.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {latestPropertiesList.map((prop) => (
-                <div 
-                  key={prop.id}
-                  onClick={() => onSelectProperty(prop)}
-                  className="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/50 hover:bg-white hover:border-blue-300 hover:shadow-md transition cursor-pointer group"
+          </div>
+        </>
+      )}
+
+      {/* Middle Row & Bottom Feeds: Lead Funnel, Upcoming Site Visits, Latest Properties, Audit Log */}
+      {(dashboardView === 'all' || dashboardView === 'portfolio') && (
+        <>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            
+            {/* Lead Funnel Bar Chart */}
+            <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:border-slate-300 transition-all duration-300 ease-out">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">CRM Lead Conversion Funnel</h2>
+                  <p className="text-xs text-slate-500">Inbound to Closed Deals pipeline stage drop-off</p>
+                </div>
+                <button 
+                  onClick={() => onNavigateTab('leads')}
+                  className="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-1"
                 >
-                  <div className="relative h-32 rounded-xl overflow-hidden mb-3">
-                    <img 
-                      src={prop.images[0]} 
-                      alt={prop.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                    />
-                    <div className="absolute top-2 left-2 flex gap-1.5">
-                      <span className="px-2 py-0.5 rounded-md bg-slate-900/80 backdrop-blur-md text-white text-[10px] font-bold">
-                        {prop.type}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold">
-                        {prop.purpose}
-                      </span>
-                    </div>
-                    <div className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-slate-900/90 text-amber-400 font-extrabold text-xs">
-                      {prop.priceUnit === 'sqft' ? `₹${prop.price}/sqft` : formatCurrency(prop.price)}
-                    </div>
-                  </div>
-
-                  <h3 className="font-bold text-xs text-slate-900 line-clamp-1 group-hover:text-blue-600 transition">
-                    {prop.title}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-1 line-clamp-1">
-                    <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                    {prop.city}, {prop.state}
-                  </p>
-
-                  <div className="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[10px] text-slate-500 font-medium">
-                    <span>Area: {(prop.carpetAreaSqFt || 0).toLocaleString()} sqft</span>
-                    <span className="text-emerald-600 font-bold">{prop.status}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="py-10 px-4 text-center bg-slate-50/60 rounded-2xl border border-dashed border-slate-200/80">
-              <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3">
-                <Building2 className="w-6 h-6" />
+                  Pipeline Board <ChevronRight className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <h3 className="text-sm font-bold text-slate-800">No Properties in ERP Inventory Yet</h3>
-              <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                Your enterprise inventory is currently clean and ready for real property listings.
-              </p>
-              <button
-                onClick={() => onOpenQuickAction('add-property')}
-                className="mt-4 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-md shadow-blue-600/20 transition active:scale-95"
-              >
-                <Plus className="w-4 h-4" /> Add First Property
-              </button>
-            </div>
-          )}
-        </div>
 
-        {/* Live Activity Stream */}
-        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-blue-600" />
-              Recent Audit Log
-            </h2>
-            <span className="text-[10px] text-slate-400 font-semibold uppercase">System Live</span>
+              <div className="h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={activeLeadFunnel} layout="vertical" margin={{ top: 5, right: 30, left: 40, bottom: 5 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" horizontal={false} />
+                    <XAxis type="number" stroke="#94A3B8" fontSize={11} allowDecimals={false} />
+                    <YAxis dataKey="stage" type="category" stroke="#475569" fontSize={11} width={100} />
+                    <Tooltip contentStyle={{ backgroundColor: '#0F172A', borderRadius: '8px', color: '#fff', fontSize: '12px' }} />
+                    <Bar dataKey="count" radius={[0, 8, 8, 0]}>
+                      {activeLeadFunnel.map((entry, index) => (
+                        <Cell key={`funnel-cell-${entry.stage}-${index}`} fill={entry.fill} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Upcoming Site Visits Widget */}
+            <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:border-slate-300 transition-all duration-300 ease-out flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                      <CalendarCheck className="w-4 h-4 text-indigo-600" />
+                      Upcoming Site Visits
+                    </h2>
+                    <p className="text-xs text-slate-500">Scheduled property walkthroughs & client tours</p>
+                  </div>
+                  <button 
+                    onClick={() => onNavigateTab('site-visits')}
+                    className="text-xs font-semibold text-indigo-600 hover:underline flex items-center gap-1"
+                  >
+                    View Calendar <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {upcomingVisits.length > 0 ? (
+                  <div className="space-y-3">
+                    {upcomingVisits.map((visit) => {
+                      const dp = getVisitDateParts(visit.date);
+                      return (
+                      <div key={visit.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 hover:border-indigo-300 hover:bg-white hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 ease-out flex items-center justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <div className="p-2.5 rounded-xl bg-indigo-100 text-indigo-700 font-bold text-xs flex flex-col items-center min-w-[50px]">
+                            <span className="text-[10px] uppercase font-bold tracking-wider">{dp.month}</span>
+                            <span className="text-base leading-none">{dp.day}</span>
+                          </div>
+                          <div>
+                            <h3 className="text-xs font-bold text-slate-900 line-clamp-1">{visit.propertyTitle}</h3>
+                            <p className="text-[11px] text-slate-600 font-medium">{visit.clientName} ({visit.time})</p>
+                            <p className="text-[10px] text-slate-400 mt-0.5">Assigned Agent: {visit.agentName}</p>
+                          </div>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold whitespace-nowrap">
+                          {visit.status}
+                        </span>
+                      </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="py-8 text-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200 text-slate-400 text-xs">
+                    <CalendarCheck className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                    <p className="font-semibold text-slate-600">No Upcoming Tours Scheduled</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">Schedule property walkthroughs from the Site Visits tab.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
           </div>
 
-          {activities.length > 0 ? (
-            <div className="space-y-3.5 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
-              {activities.map((act) => (
-                <div key={act.id} className="relative pl-7 text-xs">
-                  <div className="absolute left-1.5 top-1 w-3 h-3 rounded-full bg-blue-600 ring-4 ring-white" />
-                  <p className="text-slate-800 font-medium">
-                    <span className="font-bold text-slate-900">{act.user}</span> {act.action} <span className="font-semibold text-blue-600">{act.target}</span>
-                  </p>
-                  <span className="text-[10px] text-slate-400 font-normal mt-0.5 block">{act.time}</span>
+          {/* Bottom Feeds: Latest Properties & Recent ERP Activities */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            {/* Latest Properties Grid */}
+            <div className="lg:col-span-2 p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:border-slate-300 transition-all duration-300 ease-out">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">Latest Property Inventory Added</h2>
+                  <p className="text-xs text-slate-500">Recently published Grade A floors, warehouses, and land</p>
                 </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-6 text-xs text-slate-400 font-medium">
-              No recent audit log activities logged yet.
-            </div>
-          )}
-        </div>
+                <button 
+                  onClick={() => onNavigateTab('properties')}
+                  className="text-xs font-semibold text-blue-600 hover:underline"
+                >
+                  Full Inventory ({properties.length}) →
+                </button>
+              </div>
 
-      </div>
+              {latestPropertiesList.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {latestPropertiesList.map((prop) => (
+                    <div 
+                      key={prop.id}
+                      onClick={() => onSelectProperty(prop)}
+                      className="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/50 hover:bg-white hover:border-blue-400 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 ease-out cursor-pointer group active:scale-[0.98]"
+                    >
+                      <div className="relative h-32 rounded-xl overflow-hidden mb-3 bg-slate-200">
+                        {prop.images && prop.images[0] ? (
+                          <img
+                            src={prop.images[0]}
+                            alt={prop.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-200 to-slate-300 text-slate-500">
+                            <Building2 className="w-8 h-8" />
+                          </div>
+                        )}
+                        <div className="absolute top-2 left-2 flex gap-1.5">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-900/80 backdrop-blur-md text-white text-[10px] font-bold">
+                            {prop.type}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold">
+                            {prop.purpose}
+                          </span>
+                        </div>
+                        <div className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-slate-900/90 text-amber-400 font-extrabold text-xs">
+                          {prop.priceUnit === 'sqft' ? `₹${prop.price}/sqft` : formatCurrency(prop.price)}
+                        </div>
+                      </div>
+
+                      <h3 className="font-bold text-xs text-slate-900 line-clamp-1 group-hover:text-blue-600 transition">
+                        {prop.title}
+                      </h3>
+                      <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-1 line-clamp-1">
+                        <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                        {prop.city}, {prop.state}
+                      </p>
+
+                      <div className="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[10px] text-slate-500 font-medium">
+                        <span>Area: {(prop.carpetAreaSqFt || 0).toLocaleString()} sqft</span>
+                        <span className="text-emerald-600 font-bold">{prop.status}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-10 px-4 text-center bg-slate-50/60 rounded-2xl border border-dashed border-slate-200/80">
+                  <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3">
+                    <Building2 className="w-6 h-6" />
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-800">No Properties in ERP Inventory Yet</h3>
+                  <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+                    Your enterprise inventory is currently clean and ready for real property listings.
+                  </p>
+                  <button
+                    onClick={() => onOpenQuickAction('add-property')}
+                    className="mt-4 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-md shadow-blue-600/20 transition active:scale-95"
+                  >
+                    <Plus className="w-4 h-4" /> Add First Property
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Live Activity Stream */}
+            <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl hover:border-slate-300 transition-all duration-300 ease-out">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-blue-600" />
+                  Recent Audit Log
+                </h2>
+                <span className="text-[10px] text-slate-400 font-semibold uppercase">System Live</span>
+              </div>
+
+              {activities.length > 0 ? (
+                <div className="space-y-3.5 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+                  {activities.map((act) => (
+                    <div key={act.id} className="relative pl-7 text-xs p-1.5 rounded-lg hover:bg-slate-50 transition-colors">
+                      <div className="absolute left-1.5 top-2.5 w-3 h-3 rounded-full bg-blue-600 ring-4 ring-white" />
+                      <p className="text-slate-800 font-medium">
+                        <span className="font-bold text-slate-900">{act.user}</span> {act.action} <span className="font-semibold text-blue-600">{act.target}</span>
+                      </p>
+                      <span className="text-[10px] text-slate-400 font-normal mt-0.5 block">{act.time}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-6 text-xs text-slate-400 font-medium">
+                  No recent audit log activities logged yet.
+                </div>
+              )}
+            </div>
+
+          </div>
+        </>
+      )}
 
     </div>
   );
